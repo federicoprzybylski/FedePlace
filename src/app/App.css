@@ -1,0 +1,328 @@
+:root {
+  --navy: #040a2c;
+  --deep: #020618;
+  --blue: #0d34c4;
+  --sky: #7fa0ff;
+  --cyan: #3ff0ff;
+  --white: #f4fbff;
+  --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-slide: cubic-bezier(0.2, 0.9, 0.2, 1);
+  --display: Impact, Haettenschweiler, "Arial Narrow Bold", "Arial Black", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--deep);
+  color: var(--white);
+  font-family: var(--display);
+  overflow: hidden;
+  user-select: none;
+}
+
+.app {
+  position: relative;
+  height: 100%;
+  display: grid;
+  grid-template-rows: 1fr auto;
+}
+
+/* Fondo: azul profundo con franjas diagonales que derivan despacio */
+.app__bg {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(120% 90% at 20% 10%, var(--blue) 0%, transparent 55%),
+    repeating-linear-gradient(
+      -20deg,
+      transparent 0 70px,
+      rgba(63, 240, 255, 0.06) 70px 74px
+    ),
+    var(--navy);
+  background-size: auto, 400px 400px, auto;
+  animation: drift 24s linear infinite;
+}
+
+@keyframes drift {
+  to {
+    background-position:
+      0 0,
+      400px 0,
+      0 0;
+  }
+}
+
+/* ---------- Escenario y paneles ---------- */
+.stage {
+  position: relative;
+  overflow: hidden;
+}
+
+.panel {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0 8vw;
+}
+
+.panel--full {
+  padding: 0;
+  justify-content: stretch;
+}
+
+.panel.enter {
+  animation: slide-in var(--slide-ms, 0.48s) var(--ease-slide) both;
+}
+.panel.exit {
+  animation: slide-out 0.48s var(--ease-slide) both;
+  pointer-events: none;
+}
+.panel.from-right {
+  --from: 38%;
+}
+.panel.from-left {
+  --from: -38%;
+}
+.panel.to-left {
+  --to: -38%;
+}
+.panel.to-right {
+  --to: 38%;
+}
+
+@keyframes slide-in {
+  from {
+    transform: translateX(var(--from)) skewX(-10deg);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes slide-out {
+  from {
+    transform: none;
+    opacity: 1;
+  }
+  to {
+    transform: translateX(var(--to)) skewX(10deg);
+    opacity: 0;
+  }
+}
+
+/* Barra diagonal que barre la pantalla en cada cambio */
+.wipe {
+  position: absolute;
+  top: -10%;
+  bottom: -10%;
+  left: 0;
+  width: 38%;
+  background: var(--cyan);
+  box-shadow: 14px 0 0 var(--white);
+  pointer-events: none;
+  z-index: 2;
+}
+.wipe.from-right {
+  animation: wipe-left 0.48s var(--ease-slide) both;
+}
+.wipe.from-left {
+  animation: wipe-right 0.48s var(--ease-slide) both;
+}
+@keyframes wipe-left {
+  from {
+    transform: translateX(260%) skewX(-20deg);
+  }
+  to {
+    transform: translateX(-160%) skewX(-20deg);
+  }
+}
+@keyframes wipe-right {
+  from {
+    transform: translateX(-160%) skewX(-20deg);
+  }
+  to {
+    transform: translateX(260%) skewX(-20deg);
+  }
+}
+
+.panel__ghost {
+  position: absolute;
+  right: -2vw;
+  bottom: 4vh;
+  font-size: clamp(7rem, 22vw, 20rem);
+  line-height: 0.9;
+  color: transparent;
+  -webkit-text-stroke: 2px rgba(63, 240, 255, 0.22);
+  transform: rotate(-6deg);
+  white-space: nowrap;
+}
+
+.panel__title {
+  position: relative;
+  margin: 0;
+  font-size: clamp(3.5rem, 10vw, 9rem);
+  font-weight: 400;
+  font-style: italic;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  text-shadow: 6px 6px 0 var(--blue);
+  transform: skewX(-8deg);
+}
+.panel.enter .panel__title {
+  animation: title-pop 0.6s 0.1s var(--ease-pop) both;
+}
+@keyframes title-pop {
+  from {
+    transform: skewX(-8deg) scale(0.7) translateX(-6%);
+    opacity: 0;
+  }
+  to {
+    transform: skewX(-8deg);
+    opacity: 1;
+  }
+}
+
+.panel__title::after {
+  content: "";
+  display: block;
+  width: 60%;
+  height: 10px;
+  margin-top: 0.4rem;
+  background: var(--cyan);
+  transform: skewX(-30deg);
+}
+
+.panel__hint {
+  position: relative;
+  margin: 1.4rem 0 0;
+  font-size: clamp(1.1rem, 2.2vw, 1.8rem);
+  color: var(--sky);
+  letter-spacing: 0.04em;
+}
+.panel__soon {
+  position: relative;
+  align-self: flex-start;
+  margin: 1rem 0 0;
+  padding: 0.35rem 1rem;
+  background: var(--white);
+  color: var(--navy);
+  font-size: 1rem;
+  letter-spacing: 0.05em;
+  transform: skewX(-12deg);
+}
+
+.keys {
+  position: absolute;
+  right: 2rem;
+  bottom: 6.4rem;
+  margin: 0;
+  color: var(--sky);
+  font-size: 0.85rem;
+  letter-spacing: 0.06em;
+  opacity: 0.8;
+}
+
+/* ---------- Barra inferior ---------- */
+.nav {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--n), 1fr);
+  height: 5.2rem;
+  background: var(--deep);
+  border-top: 4px solid var(--cyan);
+  overflow: hidden;
+  z-index: 3;
+}
+
+.nav__cursor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: calc(100% / var(--n));
+  background: var(--white);
+  box-shadow: inset 0 -8px 0 var(--cyan);
+  transform: translateX(calc(var(--i) * 100%)) skewX(-14deg);
+  transition: transform 0.42s var(--ease-pop);
+}
+
+.nav__item {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--sky);
+  font-family: inherit;
+  font-size: clamp(1rem, 1.9vw, 1.7rem);
+  font-style: italic;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  transition:
+    color 0.2s,
+    font-size 0.3s var(--ease-pop);
+}
+.nav__text {
+  display: block;
+  transition: transform 0.3s var(--ease-pop);
+}
+.nav__item:hover:not(.is-active) {
+  color: var(--white);
+}
+.nav__item:hover:not(.is-active) .nav__text {
+  transform: translateY(-3px) skewX(-8deg);
+}
+.nav__item.is-active {
+  color: var(--navy);
+  font-size: clamp(1.2rem, 2.4vw, 2.1rem);
+}
+.nav__item.is-active .nav__text {
+  transform: rotate(-4deg) scale(1.08);
+}
+.nav__item:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: -6px;
+}
+
+@media (max-width: 720px) {
+  .keys {
+    display: none;
+  }
+  .nav__item {
+    font-size: 0.75rem;
+  }
+  .nav__item.is-active {
+    font-size: 0.9rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app__bg,
+  .panel,
+  .panel__title,
+  .wipe {
+    animation: none !important;
+  }
+  .nav__cursor,
+  .nav__item,
+  .nav__text {
+    transition: none;
+  }
+  .wipe {
+    display: none;
+  }
+}

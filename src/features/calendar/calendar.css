@@ -1,0 +1,115 @@
+.cal {
+  position: absolute; inset: 0; display: grid; grid-template-columns: 16rem minmax(0, 1fr);
+  gap: 1.2rem; padding: 1.2rem 3vw 1rem;
+}
+
+/* ---------- Panel "Sin fecha" ---------- */
+.cal__side {
+  display: flex; flex-direction: column; min-height: 0; background: rgba(2, 6, 24, 0.6);
+  border-top: 4px solid var(--cyan); transition: box-shadow 0.2s;
+}
+.cal__side.is-over { box-shadow: 0 0 0 3px var(--cyan), 8px 8px 0 var(--blue); }
+.cal__side h2 {
+  margin: 0; padding: 0.5rem 1rem; background: var(--cyan); color: var(--navy);
+  font-size: 1.6rem; font-weight: 400; font-style: italic;
+}
+.cal__list {
+  flex: 1; display: flex; flex-direction: column; gap: 8px; min-height: 0; padding: 0.8rem; overflow-y: auto;
+  scrollbar-width: thin; scrollbar-color: var(--cyan) transparent;
+}
+.cal__empty, .cal__tip { margin: 0; font-family: Arial, sans-serif; font-size: 0.9rem; line-height: 1.35; color: var(--sky); }
+.cal__tip { padding: 0.8rem; border-top: 1px solid rgba(127, 160, 255, 0.3); }
+.cal__side .chip__title { white-space: normal; }
+
+/* ---------- Cabecera ---------- */
+.cal__main { display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 0.6rem; min-height: 0; min-width: 0; }
+.cal__head { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
+.cal__title {
+  flex: 1; min-width: 12rem; margin: 0; font-size: clamp(1.8rem, 4vw, 3.4rem); font-weight: 400;
+  font-style: italic; white-space: nowrap; text-shadow: 4px 4px 0 var(--blue);
+  transform: skewX(-8deg); transform-origin: left;
+}
+.cal__modes { display: flex; gap: 0.3rem; margin-left: 0.8rem; }
+.tbtn {
+  padding: 0.4rem 1rem; border: 0; background: var(--navy); color: var(--sky); font-family: inherit;
+  font-size: 1.1rem; font-style: italic; cursor: pointer; transform: skewX(-12deg);
+  transition: background 0.2s, color 0.2s, transform 0.2s var(--ease-pop);
+}
+.tbtn:hover { background: var(--cyan); color: var(--navy); transform: skewX(-12deg) translateY(-3px); }
+.tbtn.is-on { background: var(--white); color: var(--navy); }
+.tbtn:focus-visible, .day__more:focus-visible, .chip__x:focus-visible { outline: 3px solid var(--cyan); outline-offset: 2px; }
+
+/* ---------- Grilla ---------- */
+.cal__dow, .cal__grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.cal__dow span {
+  padding: 0.15rem 0.6rem; background: var(--sky); color: var(--navy); font-size: 1rem; font-style: italic;
+}
+.cal__grid { min-height: 0; }
+.cal__grid--month { grid-template-rows: repeat(6, minmax(0, 1fr)); }
+.cal__grid.slide-r, .week.slide-r { animation: grid-in 0.35s var(--ease-slide) both; --from: 6%; }
+.cal__grid.slide-l, .week.slide-l { animation: grid-in 0.35s var(--ease-slide) both; --from: -6%; }
+.cal__grid.slide-0, .week.slide-0 { animation: grid-pop 0.3s var(--ease-pop) both; }
+@keyframes grid-in { from { transform: translateX(var(--from)) skewX(-4deg); opacity: 0; } }
+@keyframes grid-pop { from { transform: scale(0.96); opacity: 0; } }
+
+.day {
+  display: flex; flex-direction: column; gap: 4px; min-height: 0; padding: 0.35rem; overflow: hidden;
+  background: rgba(2, 6, 24, 0.6); border: 2px solid rgba(127, 160, 255, 0.18);
+  transition: box-shadow 0.15s, background 0.15s;
+}
+.day.is-out { opacity: 0.4; }
+.day.is-today { border-color: var(--cyan); background: rgba(13, 52, 196, 0.35); }
+.day.is-over { background: rgba(63, 240, 255, 0.16); box-shadow: 0 0 0 3px var(--cyan), 5px 5px 0 var(--blue); }
+.day__num { align-self: flex-start; padding: 0 0.55rem; font-size: 1.1rem; font-style: italic; transform: skewX(-12deg); }
+.day.is-today .day__num { background: var(--cyan); color: var(--navy); }
+.day__list { display: flex; flex-direction: column; gap: 4px; min-height: 0; }
+.day__more { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--cyan); font-family: inherit; font-size: 0.95rem; font-style: italic; cursor: pointer; }
+
+/* ---------- Semana por horas ---------- */
+.cal__main--week { grid-template-rows: auto minmax(0, 1fr); }
+.week {
+  position: relative; min-height: 0; overflow: auto;
+  scrollbar-width: thin; scrollbar-color: var(--cyan) transparent;
+}
+.week__head { position: sticky; top: 0; z-index: 2; background: var(--deep); border-bottom: 3px solid var(--cyan); }
+.week__row { display: grid; grid-template-columns: 3.8rem repeat(7, minmax(5.5rem, 1fr)); column-gap: 4px; }
+.week__dow { padding: 0.15rem 0.5rem; background: var(--sky); color: var(--navy); font-style: italic; }
+.week__dow.is-today { background: var(--cyan); }
+.week__hour { padding: 0.15rem 0.3rem; color: var(--sky); font-size: 0.9rem; font-style: italic; text-align: right; }
+.slot-h {
+  display: flex; flex-direction: column; gap: 3px; min-width: 0; min-height: 2.8rem; padding: 2px;
+  background: rgba(2, 6, 24, 0.6); border-bottom: 1px solid rgba(127, 160, 255, 0.25);
+}
+.week__row--allday .slot-h { max-height: 6rem; overflow-y: auto; }
+.slot-h.is-today { background: rgba(13, 52, 196, 0.3); }
+.slot-h.is-now { box-shadow: inset 0 3px 0 var(--cyan); }
+.slot-h.is-over { background: rgba(63, 240, 255, 0.25); box-shadow: inset 0 0 0 2px var(--cyan); }
+.week .chip__title {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal;
+  font-size: 0.9rem; overflow-wrap: anywhere;
+}
+
+/* ---------- Tarjetas compactas ---------- */
+.chip {
+  position: relative; display: flex; flex-direction: column; flex-shrink: 0; padding: 0.28rem 1.3rem 0.28rem 1.1rem;
+  background: linear-gradient(90deg, var(--c) 0 8px, var(--white) 8px); color: var(--navy);
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+  cursor: grab; touch-action: none; animation: chip-in 0.25s var(--ease-pop) both;
+}
+@keyframes chip-in { from { transform: scale(0.85) skewX(-8deg); opacity: 0; } }
+.chip__title { overflow: hidden; font-size: 1rem; font-style: italic; line-height: 1.1; text-overflow: ellipsis; white-space: nowrap; }
+.chip__meta { font-family: Arial, sans-serif; font-size: 0.7rem; opacity: 0.7; }
+.chip--doing::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; width: 6px; background: var(--cyan); }
+.chip--done { opacity: 0.55; }
+.chip--done .chip__title { text-decoration: line-through; }
+.chip__x {
+  position: absolute; top: 0; right: 10px; padding: 0; border: 0; background: none; color: var(--navy);
+  font-family: inherit; font-size: 1.15rem; line-height: 1.3; opacity: 0.35; cursor: pointer;
+}
+.chip__x:hover { opacity: 1; color: #ff3b5c; }
+
+.cal-float { position: fixed; z-index: 30; pointer-events: none; filter: drop-shadow(6px 6px 0 var(--blue)); transform: rotate(3deg) scale(1.05); }
+.cal-float .chip { animation: none; cursor: grabbing; }
+
+@media (max-width: 900px) { .cal { grid-template-columns: 1fr; overflow-y: auto; } .cal__side { max-height: 14rem; } .cal__main { min-height: 40rem; } }
+@media (prefers-reduced-motion: reduce) { .cal__grid, .week, .chip { animation: none !important; } }

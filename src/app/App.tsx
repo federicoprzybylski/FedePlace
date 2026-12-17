@@ -1,0 +1,100 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import BottomNav from "./BottomNav";
+import { TABS } from "./tabs";
+import { KanbanFeature } from "../features/kanban";
+import { IdeasFeature } from "../features/ideas";
+import { MapFeature } from "../features/map";
+import { CalendarFeature } from "../features/calendar";
+import "./App.css";
+
+const SLIDE_MS = 480;
+
+function Panel({ index, className }: { index: number; className: string }) {
+  const tab = TABS[index];
+  const hidden = className.includes("exit");
+
+  if (tab.id === "ideas" || tab.id === "kanban" || tab.id === "mapa" || tab.id === "calendario") {
+    return (
+      <section className={`panel panel--full ${className}`} aria-hidden={hidden}>
+        {tab.id === "ideas" && <IdeasFeature />}
+        {tab.id === "kanban" && <KanbanFeature />}
+        {tab.id === "mapa" && <MapFeature exiting={hidden} />}
+        {tab.id === "calendario" && <CalendarFeature />}
+      </section>
+    );
+  }
+
+  return (
+    <section className={`panel ${className}`} aria-hidden={hidden}>
+      <span className="panel__ghost" aria-hidden="true">
+        {tab.label}
+      </span>
+      <h1 className="panel__title">{tab.label}</h1>
+      <p className="panel__hint">{tab.hint}</p>
+      <p className="panel__soon">Todavía vacío. Próxima función a programar.</p>
+    </section>
+  );
+}
+
+export default function App() {
+  const [active, setActive] = useState(0);
+  const [leaving, setLeaving] = useState<number | null>(null);
+  const [dir, setDir] = useState<1 | -1>(1);
+  const activeRef = useRef(0);
+  const timer = useRef<number | undefined>(undefined);
+
+  const go = useCallback((next: number, direction?: 1 | -1) => {
+    const from = activeRef.current;
+    if (next === from) return;
+    activeRef.current = next;
+    setDir(direction ?? (next > from ? 1 : -1));
+    setLeaving(from);
+    setActive(next);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setLeaving(null), SLIDE_MS);
+  }, []);
+
+  useEffect(() => {
+    const step = (d: 1 | -1) => go((activeRef.current + d + TABS.length) % TABS.length, d);
+    const onKey = (e: KeyboardEvent) => {
+      // No robar teclas mientras se escribe o navega un buscador/select/lista
+      const target = e.target as HTMLElement | null;
+      if (
+        target?.closest(
+          'input, textarea, select, [contenteditable="true"], [role="combobox"], [role="listbox"]'
+        )
+      ) {
+        return;
+      }
+      const k = e.key.toLowerCase();
+      if (k === "arrowright" || k === "e") step(1);
+      else if (k === "arrowleft" || k === "q") step(-1);
+      else if (/^[1-8]$/.test(k)) go(Number(k) - 1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.clearTimeout(timer.current);
+    };
+  }, [go]);
+
+  const side = dir > 0 ? "right" : "left";
+  const away = dir > 0 ? "left" : "right";
+
+  return (
+    <div className="app">
+      <div className="app__bg" aria-hidden="true" />
+      <main className="stage">
+        {leaving !== null && (
+          <Panel key={`out-${leaving}`} index={leaving} className={`exit to-${away}`} />
+        )}
+        <Panel key={`in-${active}`} index={active} className={`enter from-${side}`} />
+        {leaving !== null && <div key={`wipe-${active}`} className={`wipe from-${side}`} />}
+      </main>
+      <p className="keys" aria-hidden="true">
+        Q / E para cambiar &nbsp; 1-8 para saltar
+      </p>
+      <BottomNav active={active} onSelect={(i) => go(i)} />
+    </div>
+  );
+}
