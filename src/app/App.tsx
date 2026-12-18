@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import BottomNav from "./BottomNav";
 import { TABS } from "./tabs";
+import { HomeFeature } from "../features/home";
 import { FinanceFeature } from "../features/finance";
 import { KanbanFeature } from "../features/kanban";
 import { IdeasFeature } from "../features/ideas";
@@ -26,6 +27,7 @@ function Panel({
   const hidden = className.includes("exit");
 
   if (
+    tab.id === "inicio" ||
     tab.id === "finanzas" ||
     tab.id === "ideas" ||
     tab.id === "kanban" ||
@@ -37,6 +39,7 @@ function Panel({
   ) {
     return (
       <section className={`panel panel--full ${className}`} aria-hidden={hidden}>
+        {tab.id === "inicio" && <HomeFeature onJump={onJump} exiting={hidden} />}
         {tab.id === "finanzas" && (
           <FinanceFeature
             onJumpToCalendar={() => onJump("calendario")}
@@ -71,10 +74,10 @@ function Panel({
 }
 
 export default function App() {
-  const [active, setActive] = useState(0);
+  const [active, setActive] = useState(() => TABS.findIndex((tab) => tab.id === "inicio"));
   const [leaving, setLeaving] = useState<number | null>(null);
   const [dir, setDir] = useState<1 | -1>(1);
-  const activeRef = useRef(0);
+  const activeRef = useRef(active);
   const timer = useRef<number | undefined>(undefined);
 
   const go = useCallback((next: number, direction?: 1 | -1) => {
@@ -144,7 +147,7 @@ export default function App() {
         {leaving !== null && <div key={`wipe-${active}`} className={`wipe from-${side}`} />}
       </main>
       <p className="keys" aria-hidden="true">
-        Q / E para cambiar &nbsp; 1-8 para saltar
+        Q / E para cambiar &nbsp; 1-9 para saltar
       </p>
       <BottomNav active={active} onSelect={(i) => go(i)} />
     </div>
