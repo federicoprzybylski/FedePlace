@@ -62,6 +62,23 @@
 .day.is-over { background: rgba(63, 240, 255, 0.16); box-shadow: 0 0 0 3px var(--cyan), 5px 5px 0 var(--blue); }
 .day__num { align-self: flex-start; padding: 0 0.55rem; font-size: 1.1rem; font-style: italic; transform: skewX(-12deg); }
 .day.is-today .day__num { background: var(--cyan); color: var(--navy); }
+.day__pending {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.35rem;
+  display: grid;
+  place-items: center;
+  min-width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 50%;
+  background: var(--cyan);
+  color: var(--navy);
+  font-family: Arial, sans-serif;
+  font-size: 0.72rem;
+  font-weight: 700;
+  box-shadow: 0 0 0 2px var(--navy);
+}
+.day { position: relative; }
 .day__list { display: flex; flex-direction: column; gap: 4px; min-height: 0; }
 .day__more { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--cyan); font-family: inherit; font-size: 0.95rem; font-style: italic; cursor: pointer; }
 
@@ -75,6 +92,19 @@
 .week__row { display: grid; grid-template-columns: 3.8rem repeat(7, minmax(5.5rem, 1fr)); column-gap: 4px; }
 .week__dow { padding: 0.15rem 0.5rem; background: var(--sky); color: var(--navy); font-style: italic; }
 .week__dow.is-today { background: var(--cyan); }
+.week__pending {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  margin-left: 0.35rem;
+  border-radius: 50%;
+  background: var(--navy);
+  color: var(--cyan);
+  font-family: Arial, sans-serif;
+  font-size: 0.72rem;
+  vertical-align: middle;
+}
 .week__hour { padding: 0.15rem 0.3rem; color: var(--sky); font-size: 0.9rem; font-style: italic; text-align: right; }
 .slot-h {
   display: flex; flex-direction: column; gap: 3px; min-width: 0; min-height: 2.8rem; padding: 2px;

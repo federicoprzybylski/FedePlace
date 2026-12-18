@@ -297,7 +297,6 @@ body {
   outline: 3px solid var(--cyan);
   outline-offset: -6px;
 }
-
 @media (max-width: 720px) {
   .keys {
     display: none;

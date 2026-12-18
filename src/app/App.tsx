@@ -7,6 +7,8 @@ import { IdeasFeature } from "../features/ideas";
 import { MapFeature } from "../features/map";
 import { CalendarFeature } from "../features/calendar";
 import { ItemsFeature } from "../features/items";
+import { PendingFeature } from "../features/pending";
+import { WardrobeFeature } from "../features/wardrobe";
 import "./App.css";
 
 const SLIDE_MS = 480;
@@ -29,6 +31,8 @@ function Panel({
     tab.id === "kanban" ||
     tab.id === "mapa" ||
     tab.id === "calendario" ||
+    tab.id === "pendientes" ||
+    tab.id === "ropa" ||
     tab.id === "items"
   ) {
     return (
@@ -48,6 +52,8 @@ function Panel({
           <ItemsFeature onJumpToMap={() => onJump("mapa")} />
         )}
         {tab.id === "calendario" && <CalendarFeature />}
+        {tab.id === "pendientes" && <PendingFeature />}
+        {tab.id === "ropa" && <WardrobeFeature />}
       </section>
     );
   }
@@ -105,7 +111,7 @@ export default function App() {
       const k = e.key.toLowerCase();
       if (k === "arrowright" || k === "e") step(1);
       else if (k === "arrowleft" || k === "q") step(-1);
-      else if (/^[1-8]$/.test(k)) go(Number(k) - 1);
+      else if (/^[1-9]$/.test(k)) go(Number(k) - 1);
     };
     window.addEventListener("keydown", onKey);
     return () => {

@@ -8,6 +8,8 @@ import type { CalCard } from "./useCalendarCards";
 import { Chip } from "./Chip";
 import WeekView from "./WeekView";
 import "./calendar.css";
+import { pendingRepository } from "../../data/repositories/pendingRepository";
+import type { PendingActivity } from "../../domain/pending";
 
 type Mode = "month" | "week";
 /** date null = panel "Sin fecha" */
@@ -66,6 +68,8 @@ function weekTitle(days: Date[]) {
 
 export default function CalendarFeature() {
   const { cards, setDue } = useCalendarCards();
+  const [pendingActivities, setPendingActivities] = useState<PendingActivity[]>(() => pendingRepository.load());
+  useEffect(() => pendingRepository.subscribe(setPendingActivities), []);
   const [mode, setMode] = useState<Mode>(remembered.mode);
   const [anchor, setAnchor] = useState<Date>(remembered.anchor);
   const [navDir, setNavDir] = useState<1 | -1 | 0>(0);
@@ -154,6 +158,12 @@ export default function CalendarFeature() {
   }
   for (const list of byDay.values()) list.sort((a, b) => (a.dueTime ?? "").localeCompare(b.dueTime ?? ""));
 
+  const pendingByDay = new Map<string, number>();
+  for (const activity of pendingActivities) {
+    const dates = new Set(activity.completions.map((date) => date.slice(0, 10)));
+    for (const key of dates) pendingByDay.set(key, (pendingByDay.get(key) ?? 0) + 1);
+  }
+
   const days = mode === "month" ? monthGrid(anchor.getFullYear(), anchor.getMonth()) : weekDays(anchor);
   const title = mode === "month" ? `${MONTHS[anchor.getMonth()]} ${anchor.getFullYear()}` : weekTitle(days);
   const todayKey = toKey(new Date());
@@ -194,6 +204,7 @@ export default function CalendarFeature() {
             className={slide}
             days={days}
             byDay={byDay}
+            pendingByDay={pendingByDay}
             over={over}
             onDown={startDrag}
             onClear={(c) => setDue(c.board, c.id, null)}
@@ -210,6 +221,7 @@ export default function CalendarFeature() {
               {days.map((d) => {
                 const k = toKey(d);
                 const items = byDay.get(k) ?? [];
+                const pendingCount = pendingByDay.get(k) ?? 0;
                 const out = d.getMonth() !== anchor.getMonth();
                 return (
                   <div
@@ -218,6 +230,15 @@ export default function CalendarFeature() {
                     className={`day${k === todayKey ? " is-today" : ""}${out ? " is-out" : ""}${over?.date === k ? " is-over" : ""}`}
                   >
                     <span className="day__num">{d.getDate()}</span>
+                    {pendingCount > 0 && (
+                      <span
+                        className="day__pending"
+                        title={`${pendingCount} actividad${pendingCount === 1 ? "" : "es"} cumplida${pendingCount === 1 ? "" : "s"}`}
+                        aria-label={`${pendingCount} actividad${pendingCount === 1 ? "" : "es"} cumplida${pendingCount === 1 ? "" : "s"}`}
+                      >
+                        {pendingCount}
+                      </span>
+                    )}
                     <div className="day__list">
                       {items.slice(0, 3).map((c) => (
                         <Chip

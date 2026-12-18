@@ -11,8 +11,8 @@ export const TABS: readonly TabDef[] = [
   { id: "ideas", label: "Ideas", hint: "Acá guardás lo que se te ocurre." },
   { id: "kanban", label: "Kanban", hint: "Acá van tus tareas: por hacer, en proceso y hechas." },
   { id: "calendario", label: "Calendario", hint: "Acá ves tus vencimientos." },
+  { id: "pendientes", label: "Pendientes", hint: "Acá seguís tus actividades periódicas." },
   { id: "mapa", label: "Mapa", hint: "Acá marcás tus lugares y notas." },
   { id: "items", label: "Ítems", hint: "Tarjetas organizadas por categoría." },
-  { id: "amistades", label: "Amistades", hint: "Acá seguís a la gente que te importa." },
   { id: "ropa", label: "Ropa", hint: "Acá organizás tu guardarropa." },
 ];

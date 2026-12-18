@@ -12,12 +12,13 @@ interface Props {
   className: string;
   days: Date[];
   byDay: Map<string, CalCard[]>;
+  pendingByDay: Map<string, number>;
   over: Target | null;
   onDown: (e: RPointerEvent<HTMLElement>, card: CalCard) => void;
   onClear: (card: CalCard) => void;
 }
 
-export default function WeekView({ className, days, byDay, over, onDown, onClear }: Props) {
+export default function WeekView({ className, days, byDay, pendingByDay, over, onDown, onClear }: Props) {
   const now = new Date();
   const todayKey = toKey(now);
   const nowTime = HOURS[now.getHours()];
@@ -64,6 +65,11 @@ export default function WeekView({ className, days, byDay, over, onDown, onClear
           {days.map((d, i) => (
             <span key={toKey(d)} className={`week__dow${toKey(d) === todayKey ? " is-today" : ""}`}>
               {WEEKDAYS[i]} {d.getDate()}
+              {(pendingByDay.get(toKey(d)) ?? 0) > 0 && (
+                <span className="week__pending" title="Actividades cumplidas">
+                  {pendingByDay.get(toKey(d))}
+                </span>
+              )}
             </span>
           ))}
         </div>
