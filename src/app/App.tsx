@@ -1,24 +1,52 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import BottomNav from "./BottomNav";
 import { TABS } from "./tabs";
+import { FinanceFeature } from "../features/finance";
 import { KanbanFeature } from "../features/kanban";
 import { IdeasFeature } from "../features/ideas";
 import { MapFeature } from "../features/map";
 import { CalendarFeature } from "../features/calendar";
+import { ItemsFeature } from "../features/items";
 import "./App.css";
 
 const SLIDE_MS = 480;
 
-function Panel({ index, className }: { index: number; className: string }) {
+function Panel({
+  index,
+  className,
+  onJump,
+}: {
+  index: number;
+  className: string;
+  onJump: (tabId: string) => void;
+}) {
   const tab = TABS[index];
   const hidden = className.includes("exit");
 
-  if (tab.id === "ideas" || tab.id === "kanban" || tab.id === "mapa" || tab.id === "calendario") {
+  if (
+    tab.id === "finanzas" ||
+    tab.id === "ideas" ||
+    tab.id === "kanban" ||
+    tab.id === "mapa" ||
+    tab.id === "calendario" ||
+    tab.id === "items"
+  ) {
     return (
       <section className={`panel panel--full ${className}`} aria-hidden={hidden}>
+        {tab.id === "finanzas" && (
+          <FinanceFeature
+            onJumpToCalendar={() => onJump("calendario")}
+            onJumpToKanban={() => onJump("kanban")}
+          />
+        )}
         {tab.id === "ideas" && <IdeasFeature />}
         {tab.id === "kanban" && <KanbanFeature />}
-        {tab.id === "mapa" && <MapFeature exiting={hidden} />}
+        {tab.id === "mapa" && (
+          <MapFeature exiting={hidden} onOpenItemsTab={() => onJump("items")} />
+        )}
+        {tab.id === "items" && (
+          <ItemsFeature onJumpToMap={() => onJump("mapa")} />
+        )}
         {tab.id === "calendario" && <CalendarFeature />}
       </section>
     );
@@ -54,10 +82,18 @@ export default function App() {
     timer.current = window.setTimeout(() => setLeaving(null), SLIDE_MS);
   }, []);
 
+  const jumpToTabId = useCallback(
+    (tabId: string) => {
+      const idx = TABS.findIndex((t) => t.id === tabId);
+      if (idx >= 0) go(idx);
+    },
+    [go]
+  );
+
   useEffect(() => {
     const step = (d: 1 | -1) => go((activeRef.current + d + TABS.length) % TABS.length, d);
     const onKey = (e: KeyboardEvent) => {
-      // No robar teclas mientras se escribe o navega un buscador/select/lista
+      // No robar teclas mientras se escribe o selecciona en formularios
       const target = e.target as HTMLElement | null;
       if (
         target?.closest(
@@ -86,9 +122,19 @@ export default function App() {
       <div className="app__bg" aria-hidden="true" />
       <main className="stage">
         {leaving !== null && (
-          <Panel key={`out-${leaving}`} index={leaving} className={`exit to-${away}`} />
+          <Panel
+            key={`out-${leaving}`}
+            index={leaving}
+            className={`exit to-${away}`}
+            onJump={jumpToTabId}
+          />
         )}
-        <Panel key={`in-${active}`} index={active} className={`enter from-${side}`} />
+        <Panel
+          key={`in-${active}`}
+          index={active}
+          className={`enter from-${side}`}
+          onJump={jumpToTabId}
+        />
         {leaving !== null && <div key={`wipe-${active}`} className={`wipe from-${side}`} />}
       </main>
       <p className="keys" aria-hidden="true">

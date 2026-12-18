@@ -14,11 +14,17 @@ import "./map.css";
  * Mientras el panel sale con la transición de pestaña, no vale la pena
  * crear otro contexto WebGL de MapLibre.
  */
-export default function MapFeature({ exiting }: { exiting?: boolean }) {
-  return exiting ? <div className="map" /> : <MapWorkspace />;
+export default function MapFeature({
+  exiting,
+  onOpenItemsTab,
+}: {
+  exiting?: boolean;
+  onOpenItemsTab?: () => void;
+}) {
+  return exiting ? <div className="map" /> : <MapWorkspace onOpenItemsTab={onOpenItemsTab} />;
 }
 
-function MapWorkspace() {
+function MapWorkspace({ onOpenItemsTab }: { onOpenItemsTab?: () => void }) {
   const state = useMapStore();
 
   useEffect(() => {
@@ -224,11 +230,14 @@ function MapWorkspace() {
           onDelete={() => {
             void mapActions.deletePlace(current.id);
           }}
+          onOpenItemsTab={onOpenItemsTab}
         />
       )}
 
       {state.drawer === "route" && !draft && !current && <RoutePanel />}
-      {state.drawer === "items" && !draft && !current && <ItemsDrawer />}
+      {state.drawer === "items" && !draft && !current && (
+        <ItemsDrawer onOpenItemsTab={onOpenItemsTab} />
+      )}
       {state.drawer === "backup" && <BackupModal />}
 
       {state.toast && (

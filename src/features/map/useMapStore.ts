@@ -1,11 +1,22 @@
 import { useSyncExternalStore } from "react";
 import { COLORS } from "../../domain/palette";
 import { createId } from "../../domain/place";
-import type { Place, PlaceData, RouteStop, TravelMode } from "../../domain/place";
-import { storeItemKey } from "../../domain/item";
-import type { ItemCard, ItemCardDraft, StoreItemInput, StoreItemLink } from "../../domain/item";
+import type { PinColorId, Place, PlaceData, RouteStop, TravelMode } from "../../domain/place";
+import { storeItemKey, UNCATEGORIZED_CATEGORY_ID } from "../../domain/item";
+import type {
+  ItemCard,
+  ItemCardDraft,
+  ItemCategory,
+  StoreItemInput,
+  StoreItemLink,
+} from "../../domain/item";
 import { placeRepository, sanitizePlace } from "../../data/repositories/placeRepository";
-import { itemRepository, sanitizeItem, sanitizeLink } from "../../data/repositories/itemRepository";
+import {
+  itemRepository,
+  sanitizeCategory,
+  sanitizeItem,
+  sanitizeLink,
+} from "../../data/repositories/itemRepository";
 import { MAP_CONFIG } from "./config";
 import { calculateRoute } from "./routingService";
 import type { ComputedRoute } from "./routingService";
@@ -35,6 +46,7 @@ export interface MapStoreState {
   dbError: string | null;
 
   places: Place[];
+  categories: ItemCategory[];
   items: ItemCard[];
   links: StoreItemLink[];
 
@@ -65,6 +77,7 @@ const initialState: MapStoreState = {
   dbError: null,
 
   places: [],
+  categories: [],
   items: [],
   links: [],
 
@@ -98,6 +111,9 @@ let toastTimer: number | undefined;
 let routeAbort: AbortController | null = null;
 const listeners = new Set<() => void>();
 
+const sortCats = (a: ItemCategory, b: ItemCategory) => a.order - b.order || a.createdAt - b.createdAt;
+const sortItems = (a: ItemCard, b: ItemCard) => a.order - b.order || a.createdAt - b.createdAt;
+
 function emit() {
   listeners.forEach((fn) => fn());
 }
@@ -127,12 +143,79 @@ function getSnapshot(): MapStoreState {
 }
 
 /**
- * Store externo a nivel de módulo (`useSyncExternalStore`):
- * así las rutas, pines cargados, filtros y vista de cámara sobreviven
- * cuando cambiás de pestaña (Ideas, Kanban, Calendario) sin tocar `App.tsx`.
+ * Store externo (`useSyncExternalStore`):
+ * comparte pines, tiendas, categorías e ítems en tiempo real entre Mapa e Ítems
+ * y preserva rutas, filtros y vista al cambiar de pestaña.
  */
 export function useMapStore(): MapStoreState {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}
+
+function normalizeItemsAndCategories(
+  rawCategories: ItemCategory[],
+  rawItems: ItemCard[]
+): {
+  categories: ItemCategory[];
+  items: ItemCard[];
+  createdCategories: ItemCategory[];
+  changedItems: ItemCard[];
+} {
+  const categories = [...rawCategories].sort(sortCats);
+  const catById = new Map(categories.map((c) => [c.id, c]));
+  const catByName = new Map(categories.map((c) => [c.name.trim().toLowerCase(), c]));
+  const createdCategories: ItemCategory[] = [];
+  const changedItems: ItemCard[] = [];
+  let nextCatOrder = categories.reduce((m, c) => Math.max(m, c.order), -1) + 1;
+
+  const items = rawItems.map((it) => {
+    let nextCatId = it.categoryId;
+    if (nextCatId !== UNCATEGORIZED_CATEGORY_ID && (!nextCatId || !catById.has(nextCatId))) {
+      const legacyName = it.category.trim();
+      if (legacyName) {
+        const key = legacyName.toLowerCase();
+        let found = catByName.get(key);
+        if (!found) {
+          const now = Date.now();
+          found = {
+            id: createId("cat"),
+            name: legacyName.slice(0, 40),
+            color: COLORS[nextCatOrder % COLORS.length].id,
+            order: nextCatOrder++,
+            createdAt: now,
+            updatedAt: now,
+          };
+          categories.push(found);
+          catById.set(found.id, found);
+          catByName.set(key, found);
+          createdCategories.push(found);
+        }
+        nextCatId = found.id;
+      } else {
+        nextCatId = UNCATEGORIZED_CATEGORY_ID;
+      }
+    }
+
+    const nextCatName =
+      nextCatId === UNCATEGORIZED_CATEGORY_ID ? "" : (catById.get(nextCatId)?.name ?? it.category);
+
+    if (nextCatId !== it.categoryId || nextCatName !== it.category) {
+      const updated: ItemCard = { ...it, categoryId: nextCatId, category: nextCatName };
+      changedItems.push(updated);
+      return updated;
+    }
+    return it;
+  });
+
+  items.sort(sortItems);
+  return { categories, items, createdCategories, changedItems };
+}
+
+function nextOrderInCategory(categoryId: string, items: ItemCard[]): number {
+  let max = -1;
+  for (const it of items) {
+    if (it.categoryId === categoryId && it.order > max) max = it.order;
+  }
+  return max + 1;
 }
 
 async function runRouteCalculation(stops: RouteStop[], mode: TravelMode, autoFit: boolean) {
@@ -183,18 +266,33 @@ export const mapActions = {
           MAP_CONFIG.LEGACY_PLACES_STORAGE_KEY.trim()
         );
       }
-      const [places, items, links] = await Promise.all([
+      const [places, rawCategories, rawItems, links] = await Promise.all([
         placeRepository.list(),
+        itemRepository.listCategories(),
         itemRepository.listItems(),
         itemRepository.listLinks(),
       ]);
+
+      const { categories, items, createdCategories, changedItems } = normalizeItemsAndCategories(
+        rawCategories,
+        rawItems
+      );
+
       setState({
         places,
+        categories,
         items,
         links,
         hydrated: true,
         hydrating: false,
       });
+
+      if (createdCategories.length > 0) {
+        await itemRepository.saveCategoriesBatch(createdCategories);
+      }
+      if (changedItems.length > 0) {
+        await itemRepository.saveItemsBatch(changedItems);
+      }
     } catch (err) {
       setState({
         hydrated: true,
@@ -216,6 +314,19 @@ export const mapActions = {
   fitCoords(coords: [number, number][]) {
     if (coords.length === 0) return;
     setState({ cameraCommand: { kind: "fitBounds", coords, seq: camSeq++ } });
+  },
+
+  focusPlaceOnMap(placeId: string) {
+    const place = state.places.find((p) => p.id === placeId);
+    if (!place) return;
+    const zoom = Math.max(MAP_CONFIG.PIN_MIN_ZOOM + 1, 15.5);
+    setState({
+      sel: { kind: "place", id: place.id },
+      drawer: "none",
+      routePickMode: false,
+      lastView: { center: [place.lng, place.lat], zoom },
+      cameraCommand: { kind: "flyTo", lng: place.lng, lat: place.lat, zoom, seq: camSeq++ },
+    });
   },
 
   toggleShowAllPins() {
@@ -285,10 +396,10 @@ export const mapActions = {
     const m = state.searchMarker;
     if (!m) return;
     if (m.placeId && state.places.some((p) => p.id === m.placeId)) {
-      this.selectPlace(m.placeId);
+      mapActions.selectPlace(m.placeId);
       return;
     }
-    this.selectDraft(m.lng, m.lat, m.label);
+    mapActions.selectDraft(m.lng, m.lat, m.label);
   },
 
   setUserLocation(loc: { lat: number; lng: number; accuracyM: number } | null) {
@@ -305,9 +416,9 @@ export const mapActions = {
         .filter((p) => matchedPlaceIds.has(p.id))
         .map((p) => [p.lng, p.lat] as [number, number]);
       if (coords.length === 1) {
-        this.flyTo(coords[0][0], coords[0][1], Math.max(MAP_CONFIG.PIN_MIN_ZOOM + 1, 14.5));
+        mapActions.flyTo(coords[0][0], coords[0][1], Math.max(MAP_CONFIG.PIN_MIN_ZOOM + 1, 14.5));
       } else if (coords.length > 1) {
-        this.fitCoords(coords);
+        mapActions.fitCoords(coords);
       } else {
         showToast("Ese ítem todavía no está asignado a ninguna tienda.");
       }
@@ -347,7 +458,6 @@ export const mapActions = {
     if (!existing) return;
     const updated: Place = { ...existing, ...data, updatedAt: Date.now() };
     const places = state.places.map((p) => (p.id === id ? updated : p));
-    // Actualiza etiqueta de paradas si este pin está en la ruta activa
     const routeStops = state.routeStops.map((s) =>
       s.placeId === id ? { ...s, label: updated.name } : s
     );
@@ -375,20 +485,159 @@ export const mapActions = {
     showToast("Lugar eliminado");
   },
 
-  // ---- CRUD Ítems ----
+  // ---- CRUD Categorías (columnas horizontales en pestaña Ítems) ----
+  async addCategory(rawName: string, color?: PinColorId): Promise<ItemCategory | null> {
+    const name = rawName.trim().slice(0, 40);
+    if (!name) return null;
+    const existing = state.categories.find((c) => c.name.toLowerCase() === name.toLowerCase());
+    if (existing) {
+      showToast(`La categoría "${existing.name}" ya existe`);
+      return existing;
+    }
+
+    const now = Date.now();
+    const order = state.categories.reduce((m, c) => Math.max(m, c.order), -1) + 1;
+    const cat: ItemCategory = {
+      id: createId("cat"),
+      name,
+      color: color ?? COLORS[order % COLORS.length].id,
+      order,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const categories = [...state.categories, cat].sort(sortCats);
+    setState({ categories });
+    await itemRepository.saveCategory(cat);
+    showToast(`Categoría "${cat.name}" creada`);
+    return cat;
+  },
+
+  async renameCategory(id: string, rawName: string): Promise<void> {
+    const name = rawName.trim().slice(0, 40);
+    if (!name || id === UNCATEGORIZED_CATEGORY_ID) return;
+    const existing = state.categories.find((c) => c.id === id);
+    if (!existing || existing.name === name) return;
+    const duplicate = state.categories.find(
+      (c) => c.id !== id && c.name.toLowerCase() === name.toLowerCase()
+    );
+    if (duplicate) {
+      showToast(`Ya existe la categoría "${duplicate.name}"`);
+      return;
+    }
+
+    const now = Date.now();
+    const updatedCat: ItemCategory = { ...existing, name, updatedAt: now };
+    const categories = state.categories.map((c) => (c.id === id ? updatedCat : c));
+    const changedItems: ItemCard[] = [];
+    const items = state.items.map((it) => {
+      if (it.categoryId === id) {
+        const next = { ...it, category: name, updatedAt: now };
+        changedItems.push(next);
+        return next;
+      }
+      return it;
+    });
+
+    setState({ categories, items });
+    await itemRepository.saveCategory(updatedCat);
+    if (changedItems.length > 0) await itemRepository.saveItemsBatch(changedItems);
+  },
+
+  async setCategoryColor(id: string, color: PinColorId): Promise<void> {
+    const existing = state.categories.find((c) => c.id === id);
+    if (!existing) return;
+    const updated: ItemCategory = { ...existing, color, updatedAt: Date.now() };
+    setState({ categories: state.categories.map((c) => (c.id === id ? updated : c)) });
+    await itemRepository.saveCategory(updated);
+  },
+
+  async moveCategory(id: string, delta: -1 | 1): Promise<void> {
+    const sorted = [...state.categories].sort(sortCats);
+    const idx = sorted.findIndex((c) => c.id === id);
+    const target = idx + delta;
+    if (idx < 0 || target < 0 || target >= sorted.length) return;
+    const [cat] = sorted.splice(idx, 1);
+    sorted.splice(target, 0, cat);
+    const now = Date.now();
+    const reindexed = sorted.map((c, i) => ({ ...c, order: i, updatedAt: now }));
+    setState({ categories: reindexed });
+    await itemRepository.saveCategoriesBatch(reindexed);
+  },
+
+  async deleteCategory(id: string): Promise<void> {
+    if (id === UNCATEGORIZED_CATEGORY_ID) return;
+    const categories = state.categories
+      .filter((c) => c.id !== id)
+      .sort(sortCats)
+      .map((c, idx) => ({ ...c, order: idx }));
+
+    let nextUncatOrder = nextOrderInCategory(UNCATEGORIZED_CATEGORY_ID, state.items);
+    const now = Date.now();
+    const changedItems: ItemCard[] = [];
+    const items = state.items
+      .map((it) => {
+        if (it.categoryId === id) {
+          const moved: ItemCard = {
+            ...it,
+            categoryId: UNCATEGORIZED_CATEGORY_ID,
+            category: "",
+            order: nextUncatOrder++,
+            updatedAt: now,
+          };
+          changedItems.push(moved);
+          return moved;
+        }
+        return it;
+      })
+      .sort(sortItems);
+
+    setState({ categories, items });
+    await itemRepository.removeCategory(id);
+    if (categories.length > 0) await itemRepository.saveCategoriesBatch(categories);
+    if (changedItems.length > 0) await itemRepository.saveItemsBatch(changedItems);
+    showToast("Categoría eliminada");
+  },
+
+  // ---- CRUD Ítems (exclusivo desde pestaña Ítems) ----
   async addItem(draft: ItemCardDraft): Promise<ItemCard> {
+    let targetCategoryId = draft.categoryId ?? "";
+    let targetCategoryName = "";
+
+    if (targetCategoryId && targetCategoryId !== UNCATEGORIZED_CATEGORY_ID) {
+      const cat = state.categories.find((c) => c.id === targetCategoryId);
+      if (cat) {
+        targetCategoryName = cat.name;
+      } else {
+        targetCategoryId = UNCATEGORIZED_CATEGORY_ID;
+      }
+    } else if (!targetCategoryId && draft.category?.trim()) {
+      const createdOrExisting = await mapActions.addCategory(draft.category.trim());
+      if (createdOrExisting) {
+        targetCategoryId = createdOrExisting.id;
+        targetCategoryName = createdOrExisting.name;
+      } else {
+        targetCategoryId = UNCATEGORIZED_CATEGORY_ID;
+      }
+    } else {
+      targetCategoryId = UNCATEGORIZED_CATEGORY_ID;
+    }
+
     const now = Date.now();
     const item: ItemCard = {
       id: createId("it"),
       name: draft.name.trim(),
-      category: draft.category.trim(),
+      category: targetCategoryName,
+      categoryId: targetCategoryId,
+      color: draft.color ?? COLORS[0].id,
+      order: nextOrderInCategory(targetCategoryId, state.items),
       note: draft.note.trim(),
       defaultPrice: draft.defaultPrice,
       imageDataUrl: draft.imageDataUrl,
       createdAt: now,
       updatedAt: now,
     };
-    setState({ items: [item, ...state.items] });
+
+    setState({ items: [...state.items, item].sort(sortItems) });
     await itemRepository.saveItem(item);
     showToast("Tarjeta de ítem creada");
     return item;
@@ -397,20 +646,102 @@ export const mapActions = {
   async updateItem(id: string, draft: ItemCardDraft): Promise<void> {
     const existing = state.items.find((i) => i.id === id);
     if (!existing) return;
+
+    let targetCategoryId = draft.categoryId ?? existing.categoryId;
+    if (
+      targetCategoryId !== UNCATEGORIZED_CATEGORY_ID &&
+      !state.categories.some((c) => c.id === targetCategoryId)
+    ) {
+      targetCategoryId = UNCATEGORIZED_CATEGORY_ID;
+    }
+    const targetCategoryName =
+      targetCategoryId === UNCATEGORIZED_CATEGORY_ID
+        ? ""
+        : (state.categories.find((c) => c.id === targetCategoryId)?.name ?? "");
+
+    const order =
+      targetCategoryId !== existing.categoryId
+        ? nextOrderInCategory(targetCategoryId, state.items)
+        : existing.order;
+
     const updated: ItemCard = {
       ...existing,
       name: draft.name.trim(),
-      category: draft.category.trim(),
+      category: targetCategoryName,
+      categoryId: targetCategoryId,
+      color: draft.color ?? existing.color,
+      order,
       note: draft.note.trim(),
       defaultPrice: draft.defaultPrice,
       imageDataUrl: draft.imageDataUrl,
       updatedAt: Date.now(),
     };
-    setState({
-      items: state.items.map((i) => (i.id === id ? updated : i)),
-    });
+
+    const items = state.items.map((i) => (i.id === id ? updated : i)).sort(sortItems);
+    setState({ items });
     await itemRepository.saveItem(updated);
     showToast("Ítem actualizado");
+  },
+
+  async setItemColor(id: string, color: PinColorId): Promise<void> {
+    const existing = state.items.find((i) => i.id === id);
+    if (!existing) return;
+    const updated: ItemCard = { ...existing, color, updatedAt: Date.now() };
+    setState({ items: state.items.map((i) => (i.id === id ? updated : i)) });
+    await itemRepository.saveItem(updated);
+  },
+
+  async moveItem(itemId: string, targetCategoryId: string, targetIndex: number): Promise<void> {
+    const dragged = state.items.find((it) => it.id === itemId);
+    if (!dragged) return;
+
+    const validTargetId =
+      targetCategoryId === UNCATEGORIZED_CATEGORY_ID ||
+      state.categories.some((c) => c.id === targetCategoryId)
+        ? targetCategoryId
+        : UNCATEGORIZED_CATEGORY_ID;
+
+    const targetCatName =
+      validTargetId === UNCATEGORIZED_CATEGORY_ID
+        ? ""
+        : (state.categories.find((c) => c.id === validTargetId)?.name ?? "");
+
+    const sourceCategoryId = dragged.categoryId;
+
+    const targetList = state.items
+      .filter((it) => it.categoryId === validTargetId && it.id !== itemId)
+      .sort(sortItems);
+
+    const clamped = Math.max(0, Math.min(targetIndex, targetList.length));
+    const movedItem: ItemCard = {
+      ...dragged,
+      categoryId: validTargetId,
+      category: targetCatName,
+      updatedAt: Date.now(),
+    };
+    targetList.splice(clamped, 0, movedItem);
+
+    const changed = new Map<string, ItemCard>();
+    targetList.forEach((it, idx) => {
+      if (it.id === itemId || it.order !== idx) {
+        changed.set(it.id, { ...it, order: idx });
+      }
+    });
+
+    if (sourceCategoryId !== validTargetId) {
+      const sourceList = state.items
+        .filter((it) => it.categoryId === sourceCategoryId && it.id !== itemId)
+        .sort(sortItems);
+      sourceList.forEach((it, idx) => {
+        if (it.order !== idx) {
+          changed.set(it.id, { ...it, order: idx });
+        }
+      });
+    }
+
+    const items = state.items.map((it) => changed.get(it.id) ?? it).sort(sortItems);
+    setState({ items });
+    await itemRepository.saveItemsBatch(Array.from(changed.values()));
   },
 
   async deleteItem(id: string): Promise<void> {
@@ -427,7 +758,7 @@ export const mapActions = {
     showToast("Ítem eliminado");
   },
 
-  // ---- Relación Tienda <-> Ítem ----
+  // ---- Relación Tienda <-> Ítem (desde el mapa solo se selecciona/vincula) ----
   async upsertStoreItem(placeId: string, itemId: string, input: StoreItemInput): Promise<void> {
     const link: StoreItemLink = {
       key: storeItemKey(placeId, itemId),
@@ -513,9 +844,10 @@ export const mapActions = {
   exportBackupJson(): string {
     return JSON.stringify(
       {
-        schema: "fedeplace-map-v2",
+        schema: "fedeplace-map-v3",
         exportedAt: new Date().toISOString(),
         places: state.places,
+        categories: state.categories,
         items: state.items,
         storeItems: state.links,
       },
@@ -524,7 +856,10 @@ export const mapActions = {
     );
   },
 
-  async importBackupJson(jsonText: string, mode: "merge" | "replace"): Promise<{
+  async importBackupJson(
+    jsonText: string,
+    mode: "merge" | "replace"
+  ): Promise<{
     places: number;
     items: number;
     links: number;
@@ -540,6 +875,7 @@ export const mapActions = {
     }
     const o = parsed as Record<string, unknown>;
     const rawPlaces = Array.isArray(o.places) ? o.places : [];
+    const rawCats = Array.isArray(o.categories) ? o.categories : [];
     const rawItems = Array.isArray(o.items) ? o.items : [];
     const rawLinks = Array.isArray(o.storeItems)
       ? o.storeItems
@@ -548,30 +884,43 @@ export const mapActions = {
         : [];
 
     const inPlaces = rawPlaces.map(sanitizePlace).filter((x): x is Place => x !== null);
+    const inCats = rawCats.map(sanitizeCategory).filter((x): x is ItemCategory => x !== null);
     const inItems = rawItems.map(sanitizeItem).filter((x): x is ItemCard => x !== null);
     const inLinks = rawLinks.map(sanitizeLink).filter((x): x is StoreItemLink => x !== null);
 
     let nextPlaces: Place[];
-    let nextItems: ItemCard[];
+    let mergedCats: ItemCategory[];
+    let mergedItems: ItemCard[];
     let nextLinks: StoreItemLink[];
 
     if (mode === "replace") {
       nextPlaces = inPlaces;
-      nextItems = inItems;
+      const normalized = normalizeItemsAndCategories(inCats, inItems);
+      mergedCats = normalized.categories;
+      mergedItems = normalized.items;
       const validP = new Set(nextPlaces.map((p) => p.id));
-      const validI = new Set(nextItems.map((i) => i.id));
+      const validI = new Set(mergedItems.map((i) => i.id));
       nextLinks = inLinks.filter((l) => validP.has(l.placeId) && validI.has(l.itemId));
     } else {
       const pMap = new Map(state.places.map((p) => [p.id, p]));
       for (const p of inPlaces) pMap.set(p.id, p);
       nextPlaces = Array.from(pMap.values());
 
+      const cMap = new Map(state.categories.map((c) => [c.id, c]));
+      for (const c of inCats) cMap.set(c.id, c);
+
       const iMap = new Map(state.items.map((i) => [i.id, i]));
       for (const i of inItems) iMap.set(i.id, i);
-      nextItems = Array.from(iMap.values());
+
+      const normalized = normalizeItemsAndCategories(
+        Array.from(cMap.values()),
+        Array.from(iMap.values())
+      );
+      mergedCats = normalized.categories;
+      mergedItems = normalized.items;
 
       const validP = new Set(nextPlaces.map((p) => p.id));
-      const validI = new Set(nextItems.map((i) => i.id));
+      const validI = new Set(mergedItems.map((i) => i.id));
       const lMap = new Map(state.links.map((l) => [l.key, l]));
       for (const l of inLinks) {
         if (validP.has(l.placeId) && validI.has(l.itemId)) lMap.set(l.key, l);
@@ -581,13 +930,15 @@ export const mapActions = {
 
     await Promise.all([
       placeRepository.replaceAll(nextPlaces),
-      itemRepository.replaceAllItems(nextItems),
+      itemRepository.replaceAllCategories(mergedCats),
+      itemRepository.replaceAllItems(mergedItems),
       itemRepository.replaceAllLinks(nextLinks),
     ]);
 
     setState({
       places: nextPlaces,
-      items: nextItems,
+      categories: mergedCats,
+      items: mergedItems,
       links: nextLinks,
       sel: null,
       routeStops: [],

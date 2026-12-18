@@ -4,7 +4,7 @@
   display: grid;
   grid-template-rows: auto 1fr;
   gap: 0.9rem;
-  padding: 1.2rem 2.5vw 5.2rem; /* espacio inferior para BottomNav */
+  padding: 1.2rem 2.5vw 1rem;
 }
 
 .iboard__head {
@@ -39,7 +39,7 @@
   gap: 0.6rem;
 }
 .iboard__search {
-  width: min(19rem, 70vw);
+  width: min(18rem, 70vw);
   padding: 0.45rem 0.7rem;
   border: 2px solid var(--cyan);
   background: var(--white);
@@ -47,12 +47,13 @@
   font-family: Arial, sans-serif;
   font-size: 0.92rem;
   transform: skewX(-8deg);
+  user-select: text;
 }
 .iboard__search:focus {
   outline: 3px solid var(--cyan);
 }
 
-/* ---------- Columnas horizontales (categorías) ---------- */
+/* ---------- Columnas horizontales (tableros por categoría) ---------- */
 .icols {
   display: flex;
   flex-direction: row;
@@ -61,7 +62,7 @@
   min-height: 0;
   overflow-x: auto;
   overflow-y: hidden;
-  padding-bottom: 0.5rem;
+  padding-bottom: 0.4rem;
   scrollbar-width: thin;
   scrollbar-color: var(--cyan) transparent;
 }
@@ -86,7 +87,7 @@
   display: flex;
   flex-direction: column;
   gap: 0.3rem;
-  padding: 0.45rem 0.85rem;
+  padding: 0.48rem 0.85rem;
   background: var(--col-c, var(--cyan));
   color: var(--navy);
 }
@@ -120,9 +121,11 @@
   font-size: 1.15rem;
   font-style: italic;
   outline: 2px solid var(--navy);
+  user-select: text;
 }
 .icol__tools {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.25rem;
 }
 .icol__tool {
@@ -132,8 +135,9 @@
   font-family: Arial, sans-serif;
   font-size: 0.72rem;
   font-weight: bold;
-  padding: 0.08rem 0.38rem;
+  padding: 0.1rem 0.4rem;
   cursor: pointer;
+  white-space: nowrap;
 }
 .icol__tool:hover:not(:disabled) {
   background: var(--white);
@@ -146,6 +150,10 @@
   background: #ff3b5c;
   color: var(--white);
 }
+.icol__swatches {
+  justify-content: flex-start;
+  padding-top: 0.15rem;
+}
 
 .icol__body {
   display: flex;
@@ -157,17 +165,25 @@
   scrollbar-width: thin;
   scrollbar-color: var(--cyan) transparent;
 }
-.icol__empty {
-  margin: 0;
-  padding: 0.8rem 0.4rem;
-  text-align: center;
-  font-family: Arial, sans-serif;
-  font-size: 0.82rem;
+
+.iadd-card {
+  flex-shrink: 0;
+  padding: 0.55rem 0.8rem;
+  border: 2px dashed rgba(127, 160, 255, 0.5);
+  background: none;
   color: var(--sky);
-  opacity: 0.75;
+  font-family: inherit;
+  font-size: 1.05rem;
+  font-style: italic;
+  cursor: pointer;
+  transition: color 0.2s, border-color 0.2s;
+}
+.iadd-card:hover {
+  color: var(--cyan);
+  border-color: var(--cyan);
 }
 
-/* ---------- Columna para agregar nueva categoría ---------- */
+/* ---------- Columna para sumar nuevas categorías ---------- */
 .icol-add {
   flex: 0 0 17.5rem;
   display: flex;
@@ -208,13 +224,14 @@
   font-family: Arial, sans-serif;
   font-size: 0.95rem;
   outline: 3px solid var(--cyan);
+  user-select: text;
 }
 .icol-add__btns {
   display: flex;
   gap: 0.45rem;
 }
 
-/* ---------- Tarjeta de ítem ---------- */
+/* ---------- Tarjeta de ítem (estilo Kanban) ---------- */
 .icard-k {
   position: relative;
   display: flex;
@@ -262,12 +279,12 @@
   padding-right: 0.8rem;
 }
 .icard-k__img {
-  width: 54px;
-  height: 54px;
+  width: 56px;
+  height: 56px;
   object-fit: cover;
   border: 2px solid var(--navy);
   flex-shrink: 0;
-  background: var(--deep, #08123a);
+  background: var(--deep);
 }
 .icard-k__img--empty {
   display: flex;
@@ -365,6 +382,11 @@
   cursor: pointer;
   transition: transform 0.2s var(--ease-pop);
 }
+.idot--sm {
+  width: 18px;
+  height: 18px;
+  border-width: 2px;
+}
 .idot:hover {
   transform: scale(1.2);
 }
@@ -383,7 +405,7 @@
   height: 5.2rem;
   background: rgba(63, 240, 255, 0.28);
   clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
-  animation: icard-in 0.18s var(--ease-pop) both;
+  animation: icard-in 0.18s var(--ease-slide) both;
 }
 .ifloat {
   position: fixed;
@@ -397,7 +419,7 @@
   cursor: grabbing;
 }
 
-/* ---------- Botones comunes ---------- */
+/* ---------- Botones ---------- */
 .ibtn {
   padding: 0.4rem 0.95rem;
   border: 0;
@@ -428,7 +450,7 @@
   cursor: not-allowed;
 }
 
-/* ---------- Modal de edición ---------- */
+/* ---------- Modal crear / editar ítem ---------- */
 .imodal-bg {
   position: fixed;
   inset: 0;
@@ -440,12 +462,13 @@
   background: rgba(5, 11, 48, 0.76);
 }
 .imodal {
-  width: min(26rem, 100%);
+  width: min(27rem, 100%);
   max-height: 90vh;
   display: flex;
   flex-direction: column;
   background: var(--white);
   color: var(--navy);
+  user-select: text;
   clip-path: polygon(20px 0, 100% 0, 100% 100%, 0 100%);
   filter: drop-shadow(-6px 6px 0 var(--blue));
 }
@@ -487,7 +510,8 @@
   height: 72px;
   object-fit: cover;
   border: 3px solid var(--navy);
-  background: var(--deep, #08123a);
+  background: var(--deep);
+  flex-shrink: 0;
 }
 .imodal__img--empty {
   display: flex;
@@ -519,6 +543,8 @@
 .imodal__field input,
 .imodal__field textarea,
 .imodal__field select {
+  width: 100%;
+  box-sizing: border-box;
   padding: 0.45rem 0.55rem;
   border: 0;
   border-bottom: 3px solid var(--navy);
@@ -531,8 +557,14 @@
 }
 .imodal__row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 9rem 1fr;
   gap: 0.6rem;
+}
+.imodal__cat-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.3rem;
+  align-items: center;
 }
 .imodal__swatches {
   justify-content: flex-start;
@@ -541,6 +573,22 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.55rem;
+}
+
+.iadd-card:focus-visible,
+.iadd-col:focus-visible,
+.ibtn:focus-visible,
+.idot:focus-visible,
+.icard-k__x:focus-visible,
+.icol__tool:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+@media (max-width: 600px) {
+  .imodal__row {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

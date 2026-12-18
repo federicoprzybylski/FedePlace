@@ -1,97 +1,36 @@
-import { useMemo, useRef, useState } from "react";
-import type { ItemCard } from "../../domain/item";
-import { ITEM_CATEGORY_SUGGESTIONS } from "./config";
-import { compressImageToDataUrl, formatPrice, parsePriceInput } from "./format";
+import { useMemo, useState } from "react";
+import { formatPrice } from "./format";
 import { useEscapeStack } from "./useEscapeStack";
 import { mapActions, useMapStore } from "./useMapStore";
 
-export default function ItemsDrawer() {
-  const { items, links, places, filterItemId } = useMapStore();
+interface Props {
+  onOpenItemsTab?: () => void;
+}
 
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [name, setName] = useState("");
-  const [category, setCategory] = useState("");
-  const [note, setNote] = useState("");
-  const [price, setPrice] = useState("");
-  const [imageDataUrl, setImageDataUrl] = useState<string | undefined>(undefined);
-  const [imgError, setImgError] = useState<string | null>(null);
+export default function ItemsDrawer({ onOpenItemsTab }: Props) {
+  const { items, categories, links, places, filterItemId } = useMapStore();
   const [search, setSearch] = useState("");
-  const fileRef = useRef<HTMLInputElement>(null);
 
   useEscapeStack(true, () => mapActions.setDrawer("none"));
 
-  const storeCountByItem = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const l of links) {
-      map.set(l.itemId, (map.get(l.itemId) ?? 0) + 1);
-    }
-    return map;
-  }, [links]);
-
   const placeById = useMemo(() => new Map(places.map((p) => [p.id, p])), [places]);
+  const catById = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
 
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return items;
-    return items.filter(
-      (i) =>
+    return items.filter((i) => {
+      const catName = catById.get(i.categoryId)?.name ?? i.category;
+      return (
         i.name.toLowerCase().includes(q) ||
-        i.category.toLowerCase().includes(q) ||
+        catName.toLowerCase().includes(q) ||
         i.note.toLowerCase().includes(q)
-    );
-  }, [items, search]);
-
-  const resetForm = () => {
-    setEditingId(null);
-    setName("");
-    setCategory("");
-    setNote("");
-    setPrice("");
-    setImageDataUrl(undefined);
-    setImgError(null);
-    if (fileRef.current) fileRef.current.value = "";
-  };
-
-  const loadForEdit = (item: ItemCard) => {
-    setEditingId(item.id);
-    setName(item.name);
-    setCategory(item.category);
-    setNote(item.note);
-    setPrice(item.defaultPrice !== undefined ? String(item.defaultPrice) : "");
-    setImageDataUrl(item.imageDataUrl);
-    setImgError(null);
-  };
-
-  const handleSave = async () => {
-    if (!name.trim()) return;
-    const draft = {
-      name,
-      category,
-      note,
-      defaultPrice: parsePriceInput(price),
-      imageDataUrl,
-    };
-    if (editingId) {
-      await mapActions.updateItem(editingId, draft);
-    } else {
-      await mapActions.addItem(draft);
-    }
-    resetForm();
-  };
-
-  const handleImage = async (file: File | undefined) => {
-    if (!file) return;
-    setImgError(null);
-    try {
-      const dataUrl = await compressImageToDataUrl(file);
-      setImageDataUrl(dataUrl);
-    } catch (err) {
-      setImgError(err instanceof Error ? err.message : "No se pudo procesar la imagen.");
-    }
-  };
+      );
+    });
+  }, [items, search, catById]);
 
   return (
-    <aside className="ppanel ipanel" aria-label="Tarjetas de ítems">
+    <aside className="ppanel ipanel" aria-label="Buscar tiendas por ítem">
       <div className="ppanel__header-row">
         <h2 className="ppanel__title">Ítems</h2>
         <button
@@ -105,88 +44,16 @@ export default function ItemsDrawer() {
       </div>
 
       <div className="ppanel__scroll">
-        <div className="ipanel__form">
-          <strong className="ipanel__subhead">
-            {editingId ? "Editar tarjeta" : "Nueva tarjeta de ítem"}
-          </strong>
-          <input
-            type="text"
-            maxLength={80}
-            placeholder="Nombre (ej: Taladro percutor, Café)"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && void handleSave()}
-          />
-          <div className="sitems__row">
-            <input
-              type="text"
-              list="fedeplace-item-cats-main"
-              maxLength={40}
-              placeholder="Categoría"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-            />
-            <input
-              type="text"
-              inputMode="decimal"
-              placeholder="Precio ref."
-              value={price}
-              onChange={(e) => setPrice(e.target.value)}
-            />
-          </div>
-          <datalist id="fedeplace-item-cats-main">
-            {ITEM_CATEGORY_SUGGESTIONS.map((c) => (
-              <option key={c} value={c} />
-            ))}
-          </datalist>
-          <textarea
-            rows={2}
-            maxLength={500}
-            placeholder="Nota (marca, tamaño, detalle...)"
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-          />
-          <div className="ipanel__imgrow">
-            <label className="mini-btn">
-              Foto local
-              <input
-                ref={fileRef}
-                type="file"
-                accept="image/*"
-                hidden
-                onChange={(e) => void handleImage(e.target.files?.[0])}
-              />
-            </label>
-            {imageDataUrl && (
-              <>
-                <img src={imageDataUrl} alt="Vista previa" className="ipanel__thumb" />
-                <button
-                  type="button"
-                  className="mini-btn mini-btn--danger"
-                  onClick={() => setImageDataUrl(undefined)}
-                >
-                  Quitar
-                </button>
-              </>
-            )}
-          </div>
-          {imgError && <p className="rpanel__warn">{imgError}</p>}
-          <div className="ppanel__actions">
-            <button
-              type="button"
-              className="btn btn--main btn--sm"
-              disabled={!name.trim()}
-              onClick={() => void handleSave()}
-            >
-              {editingId ? "Guardar cambios" : "Crear tarjeta"}
-            </button>
-            {editingId && (
-              <button type="button" className="btn btn--sm" onClick={resetForm}>
-                Cancelar
-              </button>
-            )}
-          </div>
-        </div>
+        <p className="ppanel__hint">
+          Las tarjetas se crean y organizan en la pestaña <strong>Ítems</strong>. Acá podés
+          buscarlas para resaltar en qué tiendas se encuentran.
+        </p>
+
+        {onOpenItemsTab && (
+          <button type="button" className="btn btn--cyan btn--sm" onClick={onOpenItemsTab}>
+            Abrir pestaña Ítems ↗
+          </button>
+        )}
 
         <div className="ipanel__catalog-head">
           <input
@@ -209,13 +76,13 @@ export default function ItemsDrawer() {
         {filteredItems.length === 0 ? (
           <p className="ppanel__hint">
             {items.length === 0
-              ? "Todavía no hay tarjetas. Creá una arriba y después vinculala desde cualquier tienda."
+              ? "Todavía no hay tarjetas. Crealas en la pestaña Ítems."
               : "Ningún ítem coincide con la búsqueda."}
           </p>
         ) : (
           <div className="ipanel__grid">
             {filteredItems.map((it) => {
-              const count = storeCountByItem.get(it.id) ?? 0;
+              const catName = catById.get(it.categoryId)?.name ?? it.category;
               const isFiltering = filterItemId === it.id;
               const storeNames = links
                 .filter((l) => l.itemId === it.id)
@@ -224,8 +91,12 @@ export default function ItemsDrawer() {
 
               return (
                 <article key={it.id} className={`icard${isFiltering ? " is-active" : ""}`}>
-                  {it.imageDataUrl && (
+                  {it.imageDataUrl ? (
                     <img src={it.imageDataUrl} alt={it.name} className="icard__img" />
+                  ) : (
+                    <div className="icard__img icard__img--empty" aria-hidden="true">
+                      {it.name.slice(0, 2).toUpperCase()}
+                    </div>
                   )}
                   <div className="icard__body">
                     <div className="icard__top">
@@ -234,12 +105,12 @@ export default function ItemsDrawer() {
                         <span className="icard__price">{formatPrice(it.defaultPrice)}</span>
                       )}
                     </div>
-                    {it.category && <span className="icard__cat">{it.category}</span>}
+                    {catName && <span className="icard__cat">{catName}</span>}
                     {it.note && <p className="icard__note">{it.note}</p>}
                     <p className="icard__stores">
-                      {count === 0
+                      {storeNames.length === 0
                         ? "Sin tiendas asignadas"
-                        : `${count} tienda${count === 1 ? "" : "s"}: ${storeNames.join(", ")}`}
+                        : `${storeNames.length} tienda${storeNames.length === 1 ? "" : "s"}: ${storeNames.join(", ")}`}
                     </p>
                     <div className="icard__actions">
                       <button
@@ -248,20 +119,6 @@ export default function ItemsDrawer() {
                         onClick={() => mapActions.setFilterItem(isFiltering ? null : it.id)}
                       >
                         {isFiltering ? "Ocultar filtro" : "Ver en mapa"}
-                      </button>
-                      <button
-                        type="button"
-                        className="mini-btn"
-                        onClick={() => loadForEdit(it)}
-                      >
-                        Editar
-                      </button>
-                      <button
-                        type="button"
-                        className="mini-btn mini-btn--danger"
-                        onClick={() => void mapActions.deleteItem(it.id)}
-                      >
-                        Eliminar
                       </button>
                     </div>
                   </div>

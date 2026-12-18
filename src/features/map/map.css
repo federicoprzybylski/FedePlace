@@ -1073,3 +1073,47 @@
     animation: none;
   }
 }
+
+/* ---------- Fix: botones debajo del buscador no tapan resultados ---------- */
+.map__toolbar,
+.map__banner {
+  position: relative;
+  z-index: 1;
+}
+.msearch {
+  position: relative;
+  z-index: 20;
+}
+.msearch__drop {
+  z-index: 30;
+}
+
+/* ---------- Detalles de vista previa / categoría en Tienda e Ítems ---------- */
+.sitem-row__img--empty,
+.icard__img--empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--deep);
+  color: var(--cyan);
+  font-weight: bold;
+}
+.sitem-row__img--empty {
+  font-size: 0.72rem;
+}
+.icard__img--empty {
+  font-size: 0.9rem;
+}
+.sitem-row__cat {
+  padding: 0.05rem 0.35rem;
+  background: var(--navy);
+  color: var(--cyan);
+  font-size: 0.66rem;
+}
+.sitem-row__note {
+  margin: 0;
+  font-size: 0.75rem;
+  opacity: 0.85;
+  white-space: pre-wrap;
+  word-break: break-word;
+}

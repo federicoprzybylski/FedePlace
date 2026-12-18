@@ -1,32 +1,25 @@
 import { useMemo, useState } from "react";
-import { ITEM_CATEGORY_SUGGESTIONS } from "./config";
 import { formatPrice, parsePriceInput } from "./format";
 import { mapActions, useMapStore } from "./useMapStore";
 
 interface Props {
   placeId: string;
+  onOpenItemsTab?: () => void;
 }
 
-export default function StoreItemsSection({ placeId }: Props) {
-  const { items, links } = useMapStore();
+export default function StoreItemsSection({ placeId, onOpenItemsTab }: Props) {
+  const { items, categories, links } = useMapStore();
   const [selectedItemId, setSelectedItemId] = useState("");
   const [linkPrice, setLinkPrice] = useState("");
   const [linkNote, setLinkNote] = useState("");
-
-  const [quickOpen, setQuickOpen] = useState(false);
-  const [newName, setNewName] = useState("");
-  const [newCategory, setNewCategory] = useState("");
-  const [newPrice, setNewPrice] = useState("");
 
   const storeLinks = useMemo(
     () => links.filter((l) => l.placeId === placeId),
     [links, placeId]
   );
 
-  const itemById = useMemo(
-    () => new Map(items.map((it) => [it.id, it])),
-    [items]
-  );
+  const itemById = useMemo(() => new Map(items.map((it) => [it.id, it])), [items]);
+  const catById = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
 
   const assignedIds = useMemo(
     () => new Set(storeLinks.map((l) => l.itemId)),
@@ -39,7 +32,9 @@ export default function StoreItemsSection({ placeId }: Props) {
   );
 
   const handleAssign = async () => {
-    const id = selectedItemId || availableItems[0]?.id;
+    const id = availableItems.some((it) => it.id === selectedItemId)
+      ? selectedItemId
+      : availableItems[0]?.id;
     if (!id) return;
     const item = itemById.get(id);
     const parsedPrice = parsePriceInput(linkPrice) ?? item?.defaultPrice;
@@ -53,95 +48,41 @@ export default function StoreItemsSection({ placeId }: Props) {
     setLinkNote("");
   };
 
-  const handleQuickCreateAndAssign = async () => {
-    if (!newName.trim()) return;
-    const p = parsePriceInput(newPrice);
-    const created = await mapActions.addItem({
-      name: newName,
-      category: newCategory,
-      note: "",
-      defaultPrice: p,
-    });
-    await mapActions.upsertStoreItem(placeId, created.id, {
-      price: p,
-      available: true,
-      note: "",
-    });
-    setNewName("");
-    setNewCategory("");
-    setNewPrice("");
-    setQuickOpen(false);
-  };
+  const activeSelectId = availableItems.some((it) => it.id === selectedItemId)
+    ? selectedItemId
+    : availableItems[0]?.id ?? "";
 
   return (
     <section className="sitems">
       <div className="sitems__head">
         <h3 className="sitems__title">Ítems en esta tienda ({storeLinks.length})</h3>
-        <button
-          type="button"
-          className="mini-btn mini-btn--cyan"
-          onClick={() => setQuickOpen((v) => !v)}
-        >
-          {quickOpen ? "Cancelar" : "+ Crear tarjeta"}
-        </button>
-      </div>
-
-      {quickOpen && (
-        <div className="sitems__quick">
-          <input
-            type="text"
-            maxLength={80}
-            placeholder="Nombre del ítem"
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && void handleQuickCreateAndAssign()}
-          />
-          <div className="sitems__row">
-            <input
-              type="text"
-              list="fedeplace-item-cats"
-              maxLength={40}
-              placeholder="Categoría"
-              value={newCategory}
-              onChange={(e) => setNewCategory(e.target.value)}
-            />
-            <input
-              type="text"
-              inputMode="decimal"
-              placeholder="Precio"
-              value={newPrice}
-              onChange={(e) => setNewPrice(e.target.value)}
-            />
-          </div>
-          <datalist id="fedeplace-item-cats">
-            {ITEM_CATEGORY_SUGGESTIONS.map((c) => (
-              <option key={c} value={c} />
-            ))}
-          </datalist>
+        {onOpenItemsTab && (
           <button
             type="button"
-            className="btn btn--main btn--sm"
-            disabled={!newName.trim()}
-            onClick={() => void handleQuickCreateAndAssign()}
+            className="mini-btn mini-btn--cyan"
+            onClick={onOpenItemsTab}
           >
-            Crear y agregar a tienda
+            Ir a Ítems ↗
           </button>
-        </div>
-      )}
+        )}
+      </div>
 
       {availableItems.length > 0 ? (
         <div className="sitems__assign">
           <select
-            aria-label="Seleccionar ítem existente"
-            value={selectedItemId || availableItems[0]?.id || ""}
+            aria-label="Seleccionar ítem creado"
+            value={activeSelectId}
             onChange={(e) => setSelectedItemId(e.target.value)}
           >
-            {availableItems.map((it) => (
-              <option key={it.id} value={it.id}>
-                {it.name}
-                {it.category ? ` · ${it.category}` : ""}
-              </option>
-            ))}
+            {availableItems.map((it) => {
+              const catName = catById.get(it.categoryId)?.name || it.category;
+              return (
+                <option key={it.id} value={it.id}>
+                  {it.name}
+                  {catName ? ` · ${catName}` : ""}
+                </option>
+              );
+            })}
           </select>
           <div className="sitems__row">
             <input
@@ -154,14 +95,14 @@ export default function StoreItemsSection({ placeId }: Props) {
             <input
               type="text"
               maxLength={120}
-              placeholder="Nota (ej: efectivo)"
+              placeholder="Nota en tienda (ej: efectivo)"
               value={linkNote}
               onChange={(e) => setLinkNote(e.target.value)}
             />
           </div>
           <button
             type="button"
-            className="btn btn--sm"
+            className="btn btn--sm btn--main"
             onClick={() => void handleAssign()}
           >
             + Agregar ítem existente
@@ -170,8 +111,8 @@ export default function StoreItemsSection({ placeId }: Props) {
       ) : (
         <p className="sitems__empty">
           {items.length === 0
-            ? "Todavía no creaste tarjetas de ítems."
-            : "Ya agregaste todas tus tarjetas a esta tienda."}
+            ? "Todavía no creaste tarjetas. Crealas en la pestaña Ítems y volvé acá para seleccionarlas."
+            : "Ya vinculaste todas tus tarjetas a esta tienda."}
         </p>
       )}
 
@@ -180,32 +121,40 @@ export default function StoreItemsSection({ placeId }: Props) {
           {storeLinks.map((link) => {
             const item = itemById.get(link.itemId);
             if (!item) return null;
+            const catName = catById.get(item.categoryId)?.name;
+            const effectivePrice = link.price ?? item.defaultPrice;
             return (
               <li
                 key={link.key}
                 className={`sitem-row${link.available ? "" : " is-off"}`}
               >
-                {item.imageDataUrl && (
+                {item.imageDataUrl ? (
                   <img
                     src={item.imageDataUrl}
                     alt={item.name}
                     className="sitem-row__img"
                   />
+                ) : (
+                  <div className="sitem-row__img sitem-row__img--empty" aria-hidden="true">
+                    {item.name.slice(0, 2).toUpperCase()}
+                  </div>
                 )}
                 <div className="sitem-row__info">
                   <strong>{item.name}</strong>
                   <span className="sitem-row__meta">
-                    {item.category && <span>{item.category}</span>}
-                    {link.price !== undefined && (
-                      <span className="sitem-row__price">{formatPrice(link.price)}</span>
+                    {catName && <span className="sitem-row__cat">{catName}</span>}
+                    {effectivePrice !== undefined && (
+                      <span className="sitem-row__price">{formatPrice(effectivePrice)}</span>
                     )}
                   </span>
+                  {item.note && <p className="sitem-row__note">{item.note}</p>}
                   <div className="sitem-row__edits">
                     <input
+                      key={`${link.key}-p-${link.price ?? ""}`}
                       type="text"
                       inputMode="decimal"
-                      aria-label={`Precio de ${item.name}`}
-                      placeholder="Precio"
+                      aria-label={`Precio de ${item.name} en esta tienda`}
+                      placeholder="Precio aquí"
                       defaultValue={link.price !== undefined ? String(link.price) : ""}
                       onBlur={(e) => {
                         const nextPrice = parsePriceInput(e.target.value);
@@ -219,10 +168,11 @@ export default function StoreItemsSection({ placeId }: Props) {
                       }}
                     />
                     <input
+                      key={`${link.key}-n-${link.note}`}
                       type="text"
                       maxLength={120}
-                      aria-label={`Nota de ${item.name}`}
-                      placeholder="Nota"
+                      aria-label={`Nota de ${item.name} en esta tienda`}
+                      placeholder="Nota tienda"
                       defaultValue={link.note}
                       onBlur={(e) => {
                         if (e.target.value.trim() !== link.note) {

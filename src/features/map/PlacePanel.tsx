@@ -16,6 +16,7 @@ interface Props {
   onSave: (data: PlaceData) => void;
   onClose: () => void;
   onDelete?: () => void;
+  onOpenItemsTab?: () => void;
 }
 
 export default function PlacePanel({
@@ -27,6 +28,7 @@ export default function PlacePanel({
   onSave,
   onClose,
   onDelete,
+  onOpenItemsTab,
 }: Props) {
   const [name, setName] = useState(initial.name);
   const [note, setNote] = useState(initial.note);
@@ -147,7 +149,7 @@ export default function PlacePanel({
         </div>
 
         {!isNew && placeId && kind === "store" && (
-          <StoreItemsSection placeId={placeId} />
+          <StoreItemsSection placeId={placeId} onOpenItemsTab={onOpenItemsTab} />
         )}
         {isNew && kind === "store" && (
           <p className="ppanel__hint">

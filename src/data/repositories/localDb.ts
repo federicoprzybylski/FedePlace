@@ -1,11 +1,16 @@
 const DB_NAME = "fedeplace_map_v2";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 export const STORE_PLACES = "places";
 export const STORE_ITEMS = "items";
 export const STORE_LINKS = "storeItems";
+export const STORE_CATEGORIES = "itemCategories";
 
-type StoreName = typeof STORE_PLACES | typeof STORE_ITEMS | typeof STORE_LINKS;
+type StoreName =
+  | typeof STORE_PLACES
+  | typeof STORE_ITEMS
+  | typeof STORE_LINKS
+  | typeof STORE_CATEGORIES;
 
 const FALLBACK_PREFIX = "fedeplace_map_v2_fb:";
 let dbPromise: Promise<IDBDatabase | null> | null = null;
@@ -35,9 +40,19 @@ function getDb(): Promise<IDBDatabase | null> {
           store.createIndex("placeId", "placeId", { unique: false });
           store.createIndex("itemId", "itemId", { unique: false });
         }
+        if (!db.objectStoreNames.contains(STORE_CATEGORIES)) {
+          db.createObjectStore(STORE_CATEGORIES, { keyPath: "id" });
+        }
       };
 
-      req.onsuccess = () => resolve(req.result);
+      req.onsuccess = () => {
+        const db = req.result;
+        db.onversionchange = () => {
+          db.close();
+          dbPromise = null;
+        };
+        resolve(db);
+      };
       req.onerror = () => resolve(null);
       req.onblocked = () => resolve(null);
     } catch {
@@ -83,20 +98,30 @@ export async function dbPut<T extends { id?: string; key?: string }>(
   store: StoreName,
   value: T
 ): Promise<void> {
+  return dbPutMany(store, [value]);
+}
+
+export async function dbPutMany<T extends { id?: string; key?: string }>(
+  store: StoreName,
+  values: T[]
+): Promise<void> {
+  if (values.length === 0) return;
   const db = await getDb();
   if (!db) {
     const rows = fbRead<T>(store);
-    const idField = store === STORE_LINKS ? "key" : "id";
-    const targetId = value[idField];
-    const next = rows.filter((r) => r[idField] !== targetId);
-    next.push(value);
-    fbWrite(store, next);
+    const idField: "id" | "key" = store === STORE_LINKS ? "key" : "id";
+    const map = new Map<string | undefined, T>(rows.map((r) => [r[idField], r]));
+    for (const v of values) map.set(v[idField], v);
+    fbWrite(store, Array.from(map.values()));
     return;
   }
 
   return new Promise<void>((resolve, reject) => {
     const tx = db.transaction(store, "readwrite");
-    tx.objectStore(store).put(value);
+    const os = tx.objectStore(store);
+    for (const value of values) {
+      os.put(value);
+    }
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error ?? new Error("Error guardando en IndexedDB"));
   });

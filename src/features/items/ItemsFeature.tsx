@@ -1,9 +1,10 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as RPointerEvent } from "react";
-import { COLORS } from "../../domain/palette";
+import { COLORS, colorHex } from "../../domain/palette";
 import type { PinColorId } from "../../domain/place";
 import { UNCATEGORIZED_CATEGORY_ID } from "../../domain/item";
 import type { ItemCard, ItemCategory } from "../../domain/item";
+import { ITEM_CATEGORY_SUGGESTIONS } from "../map/config";
 import { compressImageToDataUrl, formatPrice, parsePriceInput } from "../map/format";
 import { useEscapeStack } from "../map/useEscapeStack";
 import { mapActions, useMapStore } from "../map/useMapStore";
@@ -31,9 +32,14 @@ interface Drag {
   target: Target | null;
 }
 
-function resolveColorHex(colorId: PinColorId): string {
-  return COLORS.find((c) => c.id === colorId)?.hex ?? COLORS[0].hex;
+interface StoreChip {
+  id: string;
+  name: string;
+  price?: number;
+  available: boolean;
 }
+
+const sortItems = (a: ItemCard, b: ItemCard) => a.order - b.order || a.createdAt - b.createdAt;
 
 /** Calcula en qué categoría (columna) y posición vertical caería la tarjeta. */
 function findTarget(x: number, y: number): Target | null {
@@ -50,17 +56,6 @@ function findTarget(x: number, y: number): Target | null {
   return { categoryId: col.dataset.icol!, index };
 }
 
-interface ItemCardViewProps {
-  item: ItemCard;
-  storeChips: { id: string; name: string; price?: number; available: boolean }[];
-  floating?: boolean;
-  onDown?: (e: RPointerEvent<HTMLElement>) => void;
-  onColor?: (color: PinColorId) => void;
-  onEdit?: () => void;
-  onRemove?: () => void;
-  onJumpStore?: (placeId: string) => void;
-}
-
 function ItemCardView({
   item,
   storeChips,
@@ -70,10 +65,19 @@ function ItemCardView({
   onEdit,
   onRemove,
   onJumpStore,
-}: ItemCardViewProps) {
+}: {
+  item: ItemCard;
+  storeChips: StoreChip[];
+  floating?: boolean;
+  onDown?: (e: RPointerEvent<HTMLElement>) => void;
+  onColor?: (color: PinColorId) => void;
+  onEdit?: () => void;
+  onRemove?: () => void;
+  onJumpStore?: (placeId: string) => void;
+}) {
   const [picking, setPicking] = useState(false);
 
-  const minStorePrice = useMemo(() => {
+  const displayPrice = useMemo(() => {
     const prices = storeChips
       .map((s) => s.price)
       .filter((p): p is number => p !== undefined && Number.isFinite(p));
@@ -81,11 +85,16 @@ function ItemCardView({
     return Math.min(...prices);
   }, [storeChips, item.defaultPrice]);
 
+  const hasStorePrice = useMemo(
+    () => storeChips.some((s) => s.price !== undefined && Number.isFinite(s.price)),
+    [storeChips]
+  );
+
   return (
     <article
       className="icard-k"
       data-icard={floating ? undefined : item.id}
-      style={{ "--c": resolveColorHex(item.color) } as CSSProperties}
+      style={{ "--c": colorHex(item.color) } as CSSProperties}
       onPointerDown={onDown}
     >
       {!floating && (
@@ -109,8 +118,13 @@ function ItemCardView({
         )}
         <div className="icard-k__head">
           <p className="icard-k__title">{item.name}</p>
-          {minStorePrice !== undefined && (
-            <span className="icard-k__price">{formatPrice(minStorePrice)}</span>
+          {displayPrice !== undefined && (
+            <span
+              className="icard-k__price"
+              title={hasStorePrice ? "Menor precio cargado en tiendas" : "Precio de referencia"}
+            >
+              {formatPrice(displayPrice)}
+            </span>
           )}
         </div>
       </div>
@@ -160,7 +174,7 @@ function ItemCardView({
           <button
             type="button"
             className="idot"
-            style={{ "--c": resolveColorHex(item.color) } as CSSProperties}
+            style={{ "--c": colorHex(item.color) } as CSSProperties}
             aria-label="Cambiar color"
             onClick={() => setPicking(true)}
           />
@@ -170,22 +184,30 @@ function ItemCardView({
   );
 }
 
-function EditItemModal({
+function ItemFormModal({
   item,
+  defaultCategoryId,
   categories,
   onClose,
 }: {
-  item: ItemCard;
+  item: ItemCard | null;
+  defaultCategoryId: string;
   categories: ItemCategory[];
   onClose: () => void;
 }) {
-  const [name, setName] = useState(item.name);
-  const [price, setPrice] = useState(item.defaultPrice !== undefined ? String(item.defaultPrice) : "");
-  const [note, setNote] = useState(item.note);
-  const [categoryId, setCategoryId] = useState(item.categoryId || UNCATEGORIZED_CATEGORY_ID);
-  const [color, setColor] = useState<PinColorId>(item.color);
-  const [imageDataUrl, setImageDataUrl] = useState<string | undefined>(item.imageDataUrl);
+  const [name, setName] = useState(item?.name ?? "");
+  const [price, setPrice] = useState(
+    item?.defaultPrice !== undefined ? String(item.defaultPrice) : ""
+  );
+  const [note, setNote] = useState(item?.note ?? "");
+  const [categoryId, setCategoryId] = useState(
+    item ? item.categoryId || UNCATEGORIZED_CATEGORY_ID : defaultCategoryId
+  );
+  const [color, setColor] = useState<PinColorId>(item?.color ?? COLORS[0].id);
+  const [imageDataUrl, setImageDataUrl] = useState<string | undefined>(item?.imageDataUrl);
   const [imgError, setImgError] = useState<string | null>(null);
+  const [creatingCat, setCreatingCat] = useState(false);
+  const [newCatName, setNewCatName] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEscapeStack(true, onClose);
@@ -203,14 +225,26 @@ function EditItemModal({
 
   const save = async () => {
     if (!name.trim()) return;
-    await mapActions.updateItem(item.id, {
+    let finalCatId = categoryId;
+    if (creatingCat && newCatName.trim()) {
+      const createdCat = await mapActions.addCategory(newCatName.trim());
+      if (createdCat) finalCatId = createdCat.id;
+    }
+
+    const draft = {
       name,
-      categoryId,
+      categoryId: finalCatId,
       color,
       note,
       defaultPrice: parsePriceInput(price),
       imageDataUrl,
-    });
+    };
+
+    if (item) {
+      await mapActions.updateItem(item.id, draft);
+    } else {
+      await mapActions.addItem(draft);
+    }
     onClose();
   };
 
@@ -219,14 +253,14 @@ function EditItemModal({
       className="imodal-bg"
       role="dialog"
       aria-modal="true"
-      aria-label="Editar tarjeta de ítem"
+      aria-label={item ? "Editar ítem" : "Nuevo ítem"}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div className="imodal">
         <div className="imodal__head">
-          <h2>Editar ítem</h2>
+          <h2>{item ? "Editar ítem" : "Nuevo ítem"}</h2>
           <button type="button" className="imodal__x" aria-label="Cerrar" onClick={onClose}>
             ×
           </button>
@@ -237,13 +271,13 @@ function EditItemModal({
             {imageDataUrl ? (
               <img src={imageDataUrl} alt="Vista previa" className="imodal__img" />
             ) : (
-              <div className="imodal__img imodal__img--empty">
+              <div className="imodal__img imodal__img--empty" aria-hidden="true">
                 {name.trim().slice(0, 2).toUpperCase() || "IMG"}
               </div>
             )}
             <div className="imodal__img-actions">
               <label className="ibtn ibtn--cyan">
-                {imageDataUrl ? "Cambiar foto" : "Subir foto"}
+                {imageDataUrl ? "Cambiar foto" : "Subir vista previa"}
                 <input
                   ref={fileRef}
                   type="file"
@@ -271,34 +305,76 @@ function EditItemModal({
           <label className="imodal__field">
             Nombre
             <input
+              autoFocus
               type="text"
               maxLength={80}
+              placeholder="Ej: Cuarto de helado, Taladro percutor..."
               value={name}
               onChange={(e) => setName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void save();
+                }
+              }}
             />
           </label>
 
           <div className="imodal__row">
             <label className="imodal__field">
-              Precio ref.
+              Precio
               <input
                 type="text"
                 inputMode="decimal"
+                placeholder="Opcional"
                 value={price}
                 onChange={(e) => setPrice(e.target.value)}
               />
             </label>
-            <label className="imodal__field">
-              Categoría
-              <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-                <option value={UNCATEGORIZED_CATEGORY_ID}>Sin categoría</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
+
+            <div className="imodal__field">
+              <span>Categoría</span>
+              <div className="imodal__cat-row">
+                {creatingCat ? (
+                  <input
+                    type="text"
+                    list="fedeplace-item-cats-modal"
+                    maxLength={40}
+                    placeholder="Nueva categoría"
+                    value={newCatName}
+                    onChange={(e) => setNewCatName(e.target.value)}
+                  />
+                ) : (
+                  <select
+                    aria-label="Categoría"
+                    value={categoryId}
+                    onChange={(e) => setCategoryId(e.target.value)}
+                  >
+                    <option value={UNCATEGORIZED_CATEGORY_ID}>Sin categoría</option>
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <button
+                  type="button"
+                  className="icol__tool"
+                  onClick={() => {
+                    setCreatingCat((v) => !v);
+                    setNewCatName("");
+                  }}
+                >
+                  {creatingCat ? "Elegir" : "+ Cat."}
+                </button>
+              </div>
+              <datalist id="fedeplace-item-cats-modal">
+                {ITEM_CATEGORY_SUGGESTIONS.map((s) => (
+                  <option key={s} value={s} />
                 ))}
-              </select>
-            </label>
+              </datalist>
+            </div>
           </div>
 
           <label className="imodal__field">
@@ -306,12 +382,13 @@ function EditItemModal({
             <textarea
               rows={3}
               maxLength={500}
+              placeholder="Gusto, marca, talle, detalle..."
               value={note}
               onChange={(e) => setNote(e.target.value)}
             />
           </label>
 
-          <div className="iswatches imodal__swatches" role="group" aria-label="Color">
+          <div className="iswatches imodal__swatches" role="group" aria-label="Color de la tarjeta">
             {COLORS.map((c) => (
               <button
                 key={c.id}
@@ -319,6 +396,7 @@ function EditItemModal({
                 className={`idot${c.id === color ? " is-on" : ""}`}
                 style={{ "--c": c.hex } as CSSProperties}
                 aria-label={c.name}
+                aria-pressed={c.id === color}
                 onClick={() => setColor(c.id)}
               />
             ))}
@@ -331,7 +409,7 @@ function EditItemModal({
               disabled={!name.trim()}
               onClick={() => void save()}
             >
-              Guardar
+              {item ? "Guardar cambios" : "Crear ítem"}
             </button>
             <button type="button" className="ibtn" onClick={onClose}>
               Cancelar
@@ -346,6 +424,7 @@ function EditItemModal({
 function CategoryColumnHeader({
   id,
   name,
+  color,
   count,
   locked,
   canMoveLeft,
@@ -353,16 +432,24 @@ function CategoryColumnHeader({
 }: {
   id: string;
   name: string;
+  color: PinColorId;
   count: number;
   locked: boolean;
   canMoveLeft: boolean;
   canMoveRight: boolean;
 }) {
   const [renaming, setRenaming] = useState(false);
+  const [pickingColor, setPickingColor] = useState(false);
   const [text, setText] = useState(name);
+  const cancelledRef = useRef(false);
 
   const commit = () => {
     setRenaming(false);
+    if (cancelledRef.current) {
+      cancelledRef.current = false;
+      setText(name);
+      return;
+    }
     if (text.trim() && text.trim() !== name) {
       void mapActions.renameCategory(id, text.trim());
     } else {
@@ -392,8 +479,12 @@ function CategoryColumnHeader({
             onChange={(e) => setText(e.target.value)}
             onBlur={commit}
             onKeyDown={(e) => {
-              if (e.key === "Enter") commit();
+              if (e.key === "Enter") {
+                cancelledRef.current = false;
+                commit();
+              }
               if (e.key === "Escape") {
+                cancelledRef.current = true;
                 setText(name);
                 setRenaming(false);
               }
@@ -404,6 +495,7 @@ function CategoryColumnHeader({
             title={locked ? undefined : "Doble clic para renombrar"}
             onDoubleClick={() => {
               if (!locked) {
+                cancelledRef.current = false;
                 setText(name);
                 setRenaming(true);
               }
@@ -438,8 +530,18 @@ function CategoryColumnHeader({
           <button
             type="button"
             className="icol__tool"
+            aria-label="Color de la categoría"
+            title="Cambiar color del tablero"
+            onClick={() => setPickingColor((v) => !v)}
+          >
+            ●
+          </button>
+          <button
+            type="button"
+            className="icol__tool"
             aria-label="Renombrar categoría"
             onClick={() => {
+              cancelledRef.current = false;
               setText(name);
               setRenaming(true);
             }}
@@ -456,14 +558,37 @@ function CategoryColumnHeader({
           </button>
         </div>
       )}
+
+      {!locked && pickingColor && (
+        <div className="iswatches icol__swatches" role="group" aria-label="Color del tablero">
+          {COLORS.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              className={`idot idot--sm${c.id === color ? " is-on" : ""}`}
+              style={{ "--c": c.hex } as CSSProperties}
+              aria-label={c.name}
+              onClick={() => {
+                void mapActions.setCategoryColor(id, c.id);
+                setPickingColor(false);
+              }}
+            />
+          ))}
+        </div>
+      )}
     </header>
   );
 }
 
+type ModalState =
+  | { kind: "closed" }
+  | { kind: "create"; categoryId: string }
+  | { kind: "edit"; itemId: string };
+
 export default function ItemsFeature({ onJumpToMap }: Props) {
   const { items, categories, links, places } = useMapStore();
   const [search, setSearch] = useState("");
-  const [editingItemId, setEditingItemId] = useState<string | null>(null);
+  const [modal, setModal] = useState<ModalState>({ kind: "closed" });
   const [addingCat, setAddingCat] = useState(false);
   const [newCatName, setNewCatName] = useState("");
 
@@ -484,7 +609,7 @@ export default function ItemsFeature({ onJumpToMap }: Props) {
   const placeById = useMemo(() => new Map(places.map((p) => [p.id, p])), [places]);
 
   const storesByItem = useMemo(() => {
-    const map = new Map<string, { id: string; name: string; price?: number; available: boolean }[]>();
+    const map = new Map<string, StoreChip[]>();
     for (const l of links) {
       const place = placeById.get(l.placeId);
       if (!place) continue;
@@ -509,13 +634,10 @@ export default function ItemsFeature({ onJumpToMap }: Props) {
     });
   }, [items, search, storesByItem]);
 
-  // Refs para que el drag&drop lea el estado más fresco al soltar (incluso si hay búsqueda activa)
   const itemsRef = useRef(items);
   const visibleItemsRef = useRef(visibleItems);
-  const searchRef = useRef(search);
   itemsRef.current = items;
   visibleItemsRef.current = visibleItems;
-  searchRef.current = search;
 
   useEffect(() => {
     if (!dragId) return;
@@ -525,12 +647,20 @@ export default function ItemsFeature({ onJumpToMap }: Props) {
       const active = d.active || Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 6;
       if (!active) return;
 
-      // Auto-scroll horizontal suave si arrastrás cerca de los bordes
+      // Auto-scroll horizontal y vertical suave al acercar la tarjeta a los bordes
       const scroller = colsRef.current;
       if (scroller) {
         const rect = scroller.getBoundingClientRect();
         if (e.clientX > rect.right - 64) scroller.scrollLeft += 14;
         else if (e.clientX < rect.left + 64) scroller.scrollLeft -= 14;
+      }
+      const hoveredBody = document
+        .elementFromPoint(e.clientX, e.clientY)
+        ?.closest<HTMLElement>(".icol__body");
+      if (hoveredBody) {
+        const br = hoveredBody.getBoundingClientRect();
+        if (e.clientY > br.bottom - 48) hoveredBody.scrollTop += 10;
+        else if (e.clientY < br.top + 48) hoveredBody.scrollTop -= 10;
       }
 
       setD({
@@ -541,29 +671,32 @@ export default function ItemsFeature({ onJumpToMap }: Props) {
         target: findTarget(e.clientX, e.clientY),
       });
     };
+
     const onUp = () => {
       const d = dragRef.current;
       setD(null);
-      if (d?.active && d.target) {
-        let realIndex = d.target.index;
-        if (searchRef.current.trim()) {
-          const allInTarget = itemsRef.current.filter(
-            (it) => it.categoryId === d.target!.categoryId && it.id !== d.id
-          );
-          const visInTarget = visibleItemsRef.current.filter(
-            (it) => it.categoryId === d.target!.categoryId && it.id !== d.id
-          );
-          if (d.target.index < visInTarget.length) {
-            const beforeItem = visInTarget[d.target.index];
-            const foundIdx = allInTarget.findIndex((it) => it.id === beforeItem.id);
-            realIndex = foundIdx >= 0 ? foundIdx : allInTarget.length;
-          } else {
-            realIndex = allInTarget.length;
-          }
-        }
-        void mapActions.moveItem(d.id, d.target.categoryId, realIndex);
+      if (!d?.active || !d.target) return;
+
+      const targetCatId = d.target.categoryId;
+      const visList = visibleItemsRef.current
+        .filter((it) => it.categoryId === targetCatId && it.id !== d.id)
+        .sort(sortItems);
+      const clampedSlot = Math.max(0, Math.min(d.target.index, visList.length));
+
+      const fullList = itemsRef.current
+        .filter((it) => it.categoryId === targetCatId && it.id !== d.id)
+        .sort(sortItems);
+
+      let realIndex = fullList.length;
+      if (clampedSlot < visList.length) {
+        const anchorId = visList[clampedSlot].id;
+        const foundIdx = fullList.findIndex((it) => it.id === anchorId);
+        if (foundIdx >= 0) realIndex = foundIdx;
       }
+
+      void mapActions.moveItem(d.id, targetCatId, realIndex);
     };
+
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setD(null);
     };
@@ -582,11 +715,18 @@ export default function ItemsFeature({ onJumpToMap }: Props) {
 
   const columns = useMemo(
     () => [
-      { id: UNCATEGORIZED_CATEGORY_ID, name: "Sin categoría", colorHexVal: "var(--sky)", locked: true },
+      {
+        id: UNCATEGORIZED_CATEGORY_ID,
+        name: "Sin categoría",
+        color: COLORS[0].id as PinColorId,
+        colorHexVal: "var(--sky)",
+        locked: true,
+      },
       ...categories.map((c) => ({
         id: c.id,
         name: c.name,
-        colorHexVal: resolveColorHex(c.color),
+        color: c.color,
+        colorHexVal: colorHex(c.color),
         locked: false,
       })),
     ],
@@ -624,13 +764,25 @@ export default function ItemsFeature({ onJumpToMap }: Props) {
     setAddingCat(false);
   };
 
+  const handleRemoveItem = (item: ItemCard) => {
+    const count = storesByItem.get(item.id)?.length ?? 0;
+    if (count > 0) {
+      const ok = window.confirm(
+        `"${item.name}" está vinculado a ${count} tienda${count === 1 ? "" : "s"}. ¿Eliminar la tarjeta igual?`
+      );
+      if (!ok) return;
+    }
+    void mapActions.deleteItem(item.id);
+  };
+
   const handleJumpStore = (placeId: string) => {
     mapActions.focusPlaceOnMap(placeId);
     onJumpToMap?.();
   };
 
   const dragging = drag?.active ? items.find((it) => it.id === drag.id) : undefined;
-  const editingItem = editingItemId ? items.find((it) => it.id === editingItemId) : undefined;
+  const editingItem =
+    modal.kind === "edit" ? items.find((it) => it.id === modal.itemId) ?? null : null;
 
   return (
     <div className="iboard">
@@ -638,7 +790,7 @@ export default function ItemsFeature({ onJumpToMap }: Props) {
         <div className="iboard__title-block">
           <h1 className="iboard__title">Ítems</h1>
           <span className="iboard__hint">
-            Creá las tarjetas desde una <strong>Tienda</strong> en el mapa y organizalas acá por categoría.
+            Creá las tarjetas y tableros por categoría acá. Después seleccionalas en cualquier Tienda del Mapa.
           </span>
         </div>
 
@@ -650,6 +802,18 @@ export default function ItemsFeature({ onJumpToMap }: Props) {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
+          <button
+            type="button"
+            className="ibtn ibtn--main"
+            onClick={() =>
+              setModal({
+                kind: "create",
+                categoryId: categories[0]?.id ?? UNCATEGORIZED_CATEGORY_ID,
+              })
+            }
+          >
+            + Nuevo ítem
+          </button>
           {onJumpToMap && (
             <button type="button" className="ibtn ibtn--cyan" onClick={onJumpToMap}>
               Ir al Mapa ↗
@@ -664,8 +828,6 @@ export default function ItemsFeature({ onJumpToMap }: Props) {
           const list = allInCol.filter((it) => it.id !== dragging?.id);
           const over = drag?.active && drag.target?.categoryId === col.id;
           const slotAt = over ? drag!.target!.index : -1;
-
-          // índice dentro de `categories` (descontando columna "Sin categoría")
           const userIdx = colIdx - 1;
 
           return (
@@ -678,6 +840,7 @@ export default function ItemsFeature({ onJumpToMap }: Props) {
               <CategoryColumnHeader
                 id={col.id}
                 name={col.name}
+                color={col.color}
                 count={allInCol.length}
                 locked={col.locked}
                 canMoveLeft={userIdx > 0}
@@ -693,32 +856,34 @@ export default function ItemsFeature({ onJumpToMap }: Props) {
                       storeChips={storesByItem.get(it.id) ?? []}
                       onDown={(e) => startDrag(e, it)}
                       onColor={(color) => void mapActions.setItemColor(it.id, color)}
-                      onEdit={() => setEditingItemId(it.id)}
-                      onRemove={() => void mapActions.deleteItem(it.id)}
+                      onEdit={() => setModal({ kind: "edit", itemId: it.id })}
+                      onRemove={() => handleRemoveItem(it)}
                       onJumpStore={handleJumpStore}
                     />
                   </Fragment>
                 ))}
                 {slotAt >= list.length && <div className="islot" />}
-                {allInCol.length === 0 && !over && (
-                  <p className="icol__empty">
-                    {items.length === 0
-                      ? "Sin ítems aún. Crealos dentro de una Tienda en el mapa."
-                      : "Arrastrá ítems acá."}
-                  </p>
-                )}
+
+                <button
+                  type="button"
+                  className="iadd-card"
+                  onClick={() => setModal({ kind: "create", categoryId: col.id })}
+                >
+                  + Nuevo ítem
+                </button>
               </div>
             </section>
           );
         })}
 
-        {/* Columna horizontal para sumar nuevas categorías */}
+        {/* Agregar nueva categoría horizontalmente */}
         <div className="icol-add">
           {addingCat ? (
             <div className="icol-add__form">
               <input
                 autoFocus
                 type="text"
+                list="fedeplace-item-cats-col"
                 className="iadd-input"
                 maxLength={40}
                 placeholder="Ej: Heladerías, Hardware..."
@@ -732,6 +897,11 @@ export default function ItemsFeature({ onJumpToMap }: Props) {
                   }
                 }}
               />
+              <datalist id="fedeplace-item-cats-col">
+                {ITEM_CATEGORY_SUGGESTIONS.map((s) => (
+                  <option key={s} value={s} />
+                ))}
+              </datalist>
               <div className="icol-add__btns">
                 <button
                   type="button"
@@ -774,11 +944,16 @@ export default function ItemsFeature({ onJumpToMap }: Props) {
         </div>
       )}
 
-      {editingItem && (
-        <EditItemModal
-          item={editingItem}
+      {modal.kind !== "closed" && (modal.kind !== "edit" || editingItem) && (
+        <ItemFormModal
+          item={modal.kind === "edit" ? editingItem : null}
+          defaultCategoryId={
+            modal.kind === "create"
+              ? modal.categoryId
+              : categories[0]?.id ?? UNCATEGORIZED_CATEGORY_ID
+          }
           categories={categories}
-          onClose={() => setEditingItemId(null)}
+          onClose={() => setModal({ kind: "closed" })}
         />
       )}
     </div>
