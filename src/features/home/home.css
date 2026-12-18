@@ -85,7 +85,7 @@
 .home__tag--today { background: var(--cyan); color: var(--navy); }
 .home__tag--tomorrow { background: var(--sky); color: var(--navy); }
 .home__tag--doing { background: var(--blue); color: var(--white); }
-.home__empty { padding: 0.6rem 0; font-family: Arial, sans-serif; font-size: 0.95rem; color: var(--sky); }
+.home__empty { padding: 0.6rem 0; font-family: var(--body); font-size: 0.95rem; color: var(--sky); }
 
 /* Banda inferior en movimiento */
 /* Termina en diagonal antes del texto de atajos (.keys) */

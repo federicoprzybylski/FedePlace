@@ -11,6 +11,7 @@ import { ItemsFeature } from "../features/items";
 import { PendingFeature } from "../features/pending";
 import { WardrobeFeature } from "../features/wardrobe";
 import "./App.css";
+import "./theme.css";
 
 const SLIDE_MS = 480;
 
@@ -39,6 +40,9 @@ function Panel({
   ) {
     return (
       <section className={`panel panel--full ${className}`} aria-hidden={hidden}>
+        <span className="panel__ghost" aria-hidden="true">
+          {tab.label}
+        </span>
         {tab.id === "inicio" && <HomeFeature onJump={onJump} exiting={hidden} />}
         {tab.id === "finanzas" && (
           <FinanceFeature

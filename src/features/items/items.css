@@ -28,7 +28,7 @@
   transform: skewX(-8deg);
 }
 .iboard__hint {
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
   font-size: 0.88rem;
   color: var(--sky);
 }
@@ -44,7 +44,7 @@
   border: 2px solid var(--cyan);
   background: var(--white);
   color: var(--navy);
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
   font-size: 0.92rem;
   transform: skewX(-8deg);
   user-select: text;
@@ -132,7 +132,7 @@
   border: 2px solid var(--navy);
   background: rgba(255, 255, 255, 0.88);
   color: var(--navy);
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
   font-size: 0.72rem;
   font-weight: bold;
   padding: 0.1rem 0.4rem;
@@ -147,7 +147,7 @@
   cursor: not-allowed;
 }
 .icol__tool--danger:hover:not(:disabled) {
-  background: #ff3b5c;
+  background: var(--hot);
   color: var(--white);
 }
 .icol__swatches {
@@ -221,7 +221,7 @@
   padding: 0.5rem 0.65rem;
   background: var(--white);
   color: var(--navy);
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
   font-size: 0.95rem;
   outline: 3px solid var(--cyan);
   user-select: text;
@@ -268,7 +268,7 @@
 }
 .icard-k__x:hover {
   opacity: 1;
-  color: #ff3b5c;
+  color: var(--hot);
   transform: scale(1.25);
 }
 
@@ -313,14 +313,14 @@
   padding: 0.08rem 0.42rem;
   background: var(--navy);
   color: var(--cyan);
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
   font-size: 0.78rem;
   font-weight: bold;
   transform: skewX(-8deg);
 }
 .icard-k__note {
   margin: 0;
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
   font-size: 0.8rem;
   line-height: 1.32;
   opacity: 0.88;
@@ -334,9 +334,9 @@
 }
 .icard-k__store {
   border: 2px solid var(--navy);
-  background: #e3f0ff;
+  background: var(--ice);
   color: var(--navy);
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
   font-size: 0.7rem;
   font-weight: bold;
   padding: 0.12rem 0.42rem;
@@ -443,7 +443,7 @@
   color: var(--navy);
 }
 .ibtn--danger {
-  background: #ff3b5c;
+  background: var(--hot);
 }
 .ibtn:disabled {
   opacity: 0.4;
@@ -529,8 +529,8 @@
   margin: 0;
   padding: 0.35rem 0.55rem;
   background: rgba(255, 159, 28, 0.25);
-  border-left: 4px solid #ff9f1c;
-  font-family: Arial, sans-serif;
+  border-left: 4px solid var(--warn);
+  font-family: var(--body);
   font-size: 0.8rem;
 }
 .imodal__field {
@@ -548,9 +548,9 @@
   padding: 0.45rem 0.55rem;
   border: 0;
   border-bottom: 3px solid var(--navy);
-  background: #e3f0ff;
+  background: var(--ice);
   color: var(--navy);
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
   font-size: 0.92rem;
   font-style: normal;
   resize: vertical;

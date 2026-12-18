@@ -26,33 +26,33 @@
   font-size: clamp(2.1rem, 4.4vw, 3.6rem);
   font-weight: 400;
   font-style: italic;
-  color: #9bc5ff;
-  text-shadow: 4px 4px 0 #1e55a4;
+  color: var(--sky);
+  text-shadow: 4px 4px 0 var(--blue);
   transform: skewX(-8deg);
 }
 
 .fin-section-head h2,
 .fin-cascade-banner h2,
 .fin-position__history h3 {
-  color: #1d3f82;
+  color: var(--blue);
 }
 
 .fin-stat strong,
 .fin-kpi__val,
 .fin-big-balance,
 .fin-pocket-label {
-  color: #18376d;
+  color: var(--navy);
 }
 
 .fin-stat--hero strong {
-  color: #eaf5ff;
+  color: var(--ice);
 }
 
 
 .fin__subtitle {
   margin: 0.15rem 0 0;
   color: var(--sky);
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
   font-size: 0.88rem;
 }
 
@@ -99,13 +99,13 @@
 }
 
 .fin-stat--liquid {
-  border-left-color: #19d47a;
+  border-left-color: var(--ok);
 }
 
 .fin-stat span,
 .fin-eyebrow {
-  color: #5070a6;
-  font-family: Arial, sans-serif;
+  color: var(--slate);
+  font-family: var(--body);
   font-size: 0.72rem;
   font-weight: bold;
   text-transform: uppercase;
@@ -118,8 +118,8 @@
 }
 
 .fin-stat small {
-  color: #5e718e;
-  font-family: Arial, sans-serif;
+  color: var(--slate);
+  font-family: var(--body);
   font-size: 0.72rem;
 }
 
@@ -148,7 +148,7 @@
 }
 
 .fin-pocket-label {
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
   font-size: 0.85rem;
 }
 
@@ -176,9 +176,9 @@
   flex-direction: column;
   gap: 0.15rem;
   padding: 0.55rem 0.65rem;
-  background: #e3f0ff;
+  background: var(--ice);
   border: 2px solid var(--navy);
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
 }
 
 .fin-bucket span {
@@ -214,7 +214,7 @@
   flex-direction: column;
   gap: 0.22rem;
   color: var(--navy);
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
   font-size: 0.78rem;
   font-weight: bold;
 }
@@ -226,9 +226,9 @@
   padding: 0.48rem 0.55rem;
   border: 0;
   border-bottom: 3px solid var(--navy);
-  background: #e3f0ff;
+  background: var(--ice);
   color: var(--navy);
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
   font-size: 0.88rem;
 }
 
@@ -241,7 +241,7 @@
 .fin-action-tabs button {
   padding: 0.55rem;
   border: 2px solid var(--navy);
-  background: #e3f0ff;
+  background: var(--ice);
   color: var(--navy);
   font-family: inherit;
   font-style: italic;
@@ -301,24 +301,24 @@
   color: var(--navy);
   border: 2px solid var(--navy);
   box-shadow: 2px 2px 0 var(--navy);
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
   font-size: 1rem;
   font-style: normal;
   font-weight: bold;
 }
 
 .fin-icon-button--danger {
-  background: #ff4d70;
+  background: var(--hot-soft);
   color: white;
 }
 
 .fin-error {
   margin: 0;
   padding: 0.5rem 0.65rem;
-  border-left: 4px solid #ff3b5c;
-  background: #ffe4e9;
-  color: #8d1230;
-  font-family: Arial, sans-serif;
+  border-left: 4px solid var(--hot);
+  background: var(--hot-pale);
+  color: var(--hot-deep);
+  font-family: var(--body);
   font-size: 0.82rem;
   font-weight: bold;
 }
@@ -333,19 +333,19 @@
   min-width: 0;
   padding: 0.75rem 0.85rem;
   border-left: 6px solid var(--cyan);
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
 }
 
 .fin-kpi--green {
-  border-left-color: #19d47a;
+  border-left-color: var(--ok);
 }
 
 .fin-kpi--yellow {
-  border-left-color: #ffd62e;
+  border-left-color: var(--gold);
 }
 
 .fin-kpi--red {
-  border-left-color: #ff3b5c;
+  border-left-color: var(--hot);
 }
 
 .fin-kpi__label {
@@ -377,15 +377,15 @@
 }
 
 .fin-light--green {
-  background: #19d47a;
+  background: var(--ok);
 }
 
 .fin-light--yellow {
-  background: #ffd62e;
+  background: var(--gold);
 }
 
 .fin-light--red {
-  background: #ff3b5c;
+  background: var(--hot);
 }
 
 .fin-chart-box {
@@ -406,8 +406,8 @@
 
 .fin-muted {
   margin: 0;
-  color: #66799b;
-  font-family: Arial, sans-serif;
+  color: var(--slate);
+  font-family: var(--body);
   font-size: 0.8rem;
 }
 
@@ -415,7 +415,7 @@
   display: flex;
   flex-direction: column;
   gap: 0.55rem;
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
   font-size: 0.76rem;
 }
 
@@ -430,7 +430,7 @@
   position: relative;
   height: 13px;
   border: 2px solid var(--navy);
-  background: #d7e6ff;
+  background: var(--ice);
 }
 
 .fin-bar-fill {
@@ -473,9 +473,9 @@
   justify-content: space-between;
   gap: 0.6rem;
   padding: 0.52rem 0.65rem;
-  background: #edf4ff;
+  background: var(--ice);
   border-left: 4px solid var(--blue);
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
   font-size: 0.82rem;
 }
 
@@ -484,7 +484,7 @@
 .fin-trade-row small {
   display: block;
   margin-top: 0.1rem;
-  color: #66799b;
+  color: var(--slate);
   font-size: 0.72rem;
 }
 
@@ -495,8 +495,8 @@
   gap: 0.65rem;
   padding: 0.55rem 0.65rem;
   border-left: 4px solid var(--blue);
-  background: #edf4ff;
-  font-family: Arial, sans-serif;
+  background: var(--ice);
+  font-family: var(--body);
   font-size: 0.82rem;
 }
 
@@ -510,7 +510,7 @@
 .fin-movement-main small,
 .fin-movement-amount small {
   margin-top: 0.1rem;
-  color: #66799b;
+  color: var(--slate);
   font-size: 0.72rem;
   font-weight: normal;
 }
@@ -528,7 +528,7 @@
 .fin-position {
   display: flex;
   flex-direction: column;
-  background: #edf4ff;
+  background: var(--ice);
   border-left: 4px solid var(--blue);
 }
 
@@ -548,7 +548,7 @@
   background: transparent;
   color: var(--navy);
   text-align: left;
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
   cursor: pointer;
 }
 
@@ -564,7 +564,7 @@
   border: 2px solid var(--navy);
   background: var(--cyan);
   color: var(--navy);
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
   font-size: 0.72rem;
 }
 
@@ -573,8 +573,8 @@
   flex-direction: column;
   gap: 0.45rem;
   padding: 0.65rem;
-  border-top: 2px solid #c5d8f7;
-  background: #f7fbff;
+  border-top: 2px solid var(--ice);
+  background: var(--white);
 }
 
 .fin-market-price-editor {
@@ -583,8 +583,8 @@
   align-items: end;
   gap: 0.55rem;
   padding: 0.65rem;
-  border-top: 2px solid #c5d8f7;
-  background: #eef5ff;
+  border-top: 2px solid var(--ice);
+  background: var(--ice);
 }
 
 .fin-position__history h3 {
@@ -594,7 +594,7 @@
 
 .fin-trade-row {
   border-left: 3px solid var(--cyan);
-  background: #eaf2ff;
+  background: var(--ice);
 }
 
 .fin__toast {
@@ -608,7 +608,7 @@
   background: var(--cyan);
   color: var(--navy);
   box-shadow: 4px 4px 0 var(--blue);
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
   font-size: 0.86rem;
   font-weight: bold;
 }

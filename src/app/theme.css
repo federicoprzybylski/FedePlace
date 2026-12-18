@@ -1,0 +1,91 @@
+/* ==========================================================================
+   Capa de estilo "Persona 3". Se carga al final: unifica lo que comparten
+   todas las pestañas. Cada pestaña conserva solo su propio layout.
+   Para cambiar el look de toda la app, se cambia acá.
+   ========================================================================== */
+:root {
+  /* Paleta extendida: todo color de feature sale de acá o de App.css */
+  --ice: #e3f0ff;
+  --slate: #5070a6;
+  --hot: #ff3b5c;
+  --hot-soft: #ff6b86;
+  --hot-pale: #ffe4e9;
+  --hot-deep: #8d1230;
+  --gold: #ffd62e;
+  --ok: #19d47a;
+  --warn: #ff9f1c;
+  /* Texto corrido y números chicos: se mantiene legible. Todo lo demás usa --display */
+  --body: Arial, "Helvetica Neue", sans-serif;
+}
+
+/* ---------- Comportamiento común ---------- */
+::selection { background: var(--cyan); color: var(--navy); }
+* { scrollbar-width: thin; scrollbar-color: var(--cyan) transparent; }
+:focus-visible { outline: 3px solid var(--cyan); outline-offset: 2px; }
+button:not(:disabled) { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+button:not(:disabled):active { filter: brightness(0.82); }
+
+/* ---------- Títulos de pestaña: placa blanca con sombra azul ---------- */
+.fin__title, .ideas__heading, .iboard__title, .board__title, .pending__title, .cal__title {
+  position: relative; isolation: isolate; flex: 0 1 auto; align-self: flex-start; justify-self: start;
+  margin: 0 auto 0 0; padding: 0.08em 1.5em 0.08em 0.55em; width: fit-content;
+  font-size: clamp(1.8rem, 3.6vw, 3rem); font-weight: 400; font-style: italic; line-height: 1.15;
+  color: var(--navy); text-shadow: none; transform: none; white-space: nowrap;
+  animation: p3-plate 0.6s var(--ease-pop) both;
+}
+.fin__title::before, .ideas__heading::before, .iboard__title::before, .board__title::before,
+.pending__title::before, .cal__title::before,
+.fin__title::after, .ideas__heading::after, .iboard__title::after, .board__title::after,
+.pending__title::after, .cal__title::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; background: var(--white);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 0.7em) 100%, 0 100%);
+}
+.fin__title::after, .ideas__heading::after, .iboard__title::after, .board__title::after,
+.pending__title::after, .cal__title::after {
+  z-index: -2; background: var(--blue); translate: 6px 6px; /* sombra desplazada */
+}
+@keyframes p3-plate { from { transform: translateX(-50px) skewX(14deg); opacity: 0; } }
+
+/* ---------- Texto gigante de fondo, como los menús del juego ---------- */
+.panel--full > .panel__ghost {
+  z-index: 0; pointer-events: none; -webkit-text-stroke: 2px rgba(63, 240, 255, 0.13);
+}
+.panel--full.enter > .panel__ghost { animation: p3-ghost 0.9s var(--ease-slide) both; }
+@keyframes p3-ghost { from { transform: translateX(14%) rotate(-6deg); opacity: 0; } }
+
+/* ---------- Entrada escalonada de los bloques principales ---------- */
+.cols > *, .icols > *, .fin-hero-row > *, .fin-kpis > *, .fin-dashboard-grid > *,
+.ideas__pad, .ideas__side, .wardrobe__folder {
+  animation: p3-in 0.55s var(--ease-slide) both; animation-delay: calc(var(--k, 0) * 70ms + 0.12s);
+}
+.cols > :nth-child(2), .icols > :nth-child(2), .fin-hero-row > :nth-child(2), .fin-kpis > :nth-child(2),
+.fin-dashboard-grid > :nth-child(2), .ideas__side { --k: 1; }
+.cols > :nth-child(3), .icols > :nth-child(3), .fin-hero-row > :nth-child(3), .fin-kpis > :nth-child(3),
+.fin-dashboard-grid > :nth-child(3) { --k: 2; }
+.icols > :nth-child(4), .fin-hero-row > :nth-child(4), .fin-kpis > :nth-child(4) { --k: 3; }
+.icols > :nth-child(n + 5), .fin-kpis > :nth-child(n + 5) { --k: 4; }
+@keyframes p3-in { from { transform: translateX(-60px) skewX(12deg); opacity: 0; } }
+
+/* ---------- Números grandes: tipografía de juego, no de planilla ---------- */
+.fin-stat strong, .fin-kpi__val, .fin-big-balance {
+  font-family: var(--display); font-style: italic; font-weight: 400; letter-spacing: 0.02em;
+}
+.fin-stat--hero strong { text-shadow: 3px 3px 0 var(--blue); }
+
+/* ---------- Detalles con movimiento ---------- */
+.day.is-today { animation: p3-pulse 2.4s ease-in-out infinite; }
+@keyframes p3-pulse { 50% { box-shadow: 0 0 0 3px rgba(63, 240, 255, 0.35), 0 0 14px rgba(63, 240, 255, 0.5); } }
+.wardrobe__link { animation: p3-march 1.4s linear infinite; }
+.wardrobe__dot { animation: p3-blink 1.8s ease-in-out infinite; }
+@keyframes p3-march { to { stroke-dashoffset: -18; } }
+@keyframes p3-blink { 50% { opacity: 0.35; } }
+.ideas__item { transition: transform 0.2s var(--ease-pop), background 0.15s, color 0.15s; }
+.ideas__item:hover:not(.is-on) { transform: translateX(10px); background: var(--white); color: var(--navy); }
+
+@media (prefers-reduced-motion: reduce) {
+  .fin__title, .ideas__heading, .iboard__title, .board__title, .pending__title, .cal__title,
+  .panel--full > .panel__ghost, .cols > *, .icols > *, .fin-hero-row > *, .fin-kpis > *,
+  .fin-dashboard-grid > *, .ideas__pad, .ideas__side, .wardrobe__folder,
+  .day.is-today, .wardrobe__link, .wardrobe__dot { animation: none !important; }
+}

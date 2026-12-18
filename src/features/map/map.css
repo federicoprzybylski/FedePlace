@@ -1,11 +1,11 @@
 .map {
   position: absolute;
   inset: 0;
-  background: #050b30;
-  --map-amber: #ff9f1c;
-  --map-gold: #ffdd33;
-  --map-danger: #ff3b5c;
-  --map-ok: #1ed760;
+  background: var(--navy);
+  --map-amber: var(--warn);
+  --map-gold: var(--gold);
+  --map-danger: var(--hot);
+  --map-ok: var(--ok);
 }
 
 .map__canvas {
@@ -29,7 +29,7 @@
 .map .maplibregl-ctrl-attrib {
   background: rgba(2, 6, 24, 0.85);
   color: var(--sky);
-  font-family: sans-serif;
+  font-family: var(--body);
 }
 .map .maplibregl-ctrl-attrib a {
   color: var(--cyan);
@@ -96,7 +96,7 @@
   padding: 0.4rem 0.75rem;
   background: var(--white);
   color: var(--navy);
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
   font-size: 0.85rem;
   border-left: 5px solid var(--blue);
   box-shadow: 4px 4px 0 var(--navy);
@@ -139,7 +139,7 @@
   border: 0;
   background: transparent;
   color: var(--navy);
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
   font-size: 0.96rem;
   padding: 0.3rem 0.2rem;
   transform: skewX(8deg);
@@ -182,7 +182,7 @@
 .msearch__status,
 .msearch__warn {
   padding: 0.55rem 0.75rem;
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
   font-size: 0.85rem;
   color: var(--white);
 }
@@ -202,7 +202,7 @@
   color: var(--white);
   text-align: left;
   cursor: pointer;
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
 }
 .msearch__opt:hover,
 .msearch__opt.is-active {
@@ -279,7 +279,7 @@
   font-size: 1rem;
 }
 .scard__sub {
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
   font-size: 0.78rem;
   opacity: 0.78;
 }
@@ -351,7 +351,7 @@
   background: var(--cyan);
   color: var(--navy);
   border: 2px solid var(--navy);
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
   font-size: 0.72rem;
   font-weight: bold;
   transform: skewX(-10deg);
@@ -498,14 +498,14 @@
   justify-content: space-between;
   gap: 0.5rem;
   padding: 0.35rem 0.55rem;
-  background: #e3f0ff;
+  background: var(--ice);
   border-left: 4px solid var(--blue);
   font-family: monospace;
   font-size: 0.82rem;
 }
 .ppanel__hint {
   margin: 0;
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
   font-size: 0.84rem;
   line-height: 1.38;
   opacity: 0.78;
@@ -526,9 +526,9 @@
   padding: 0.44rem 0.56rem;
   border: 0;
   border-bottom: 3px solid var(--navy);
-  background: #e3f0ff;
+  background: var(--ice);
   color: var(--navy);
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
   font-size: 0.92rem;
   font-style: normal;
   resize: vertical;
@@ -570,7 +570,7 @@
   flex: 1;
   padding: 0.36rem 0.5rem;
   border: 2px solid var(--navy);
-  background: #e3f0ff;
+  background: var(--ice);
   color: var(--navy);
   font-family: inherit;
   font-size: 0.95rem;
@@ -630,14 +630,14 @@
   border: 2px solid var(--navy);
   background: var(--white);
   color: var(--navy);
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
   font-size: 0.74rem;
   font-weight: bold;
   cursor: pointer;
   white-space: nowrap;
 }
 .mini-btn:hover:not(:disabled) {
-  background: #e3f0ff;
+  background: var(--ice);
 }
 .mini-btn:disabled {
   opacity: 0.35;
@@ -690,7 +690,7 @@
   flex-direction: column;
   gap: 0.4rem;
   padding: 0.55rem;
-  background: #f0f6ff;
+  background: var(--ice);
   border-left: 4px solid var(--cyan);
 }
 .sitems__row {
@@ -700,7 +700,7 @@
 }
 .sitems__empty {
   margin: 0;
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
   font-size: 0.8rem;
   opacity: 0.7;
 }
@@ -717,7 +717,7 @@
   align-items: flex-start;
   gap: 0.45rem;
   padding: 0.45rem;
-  background: #edf4ff;
+  background: var(--ice);
   border: 2px solid var(--navy);
 }
 .sitem-row.is-off {
@@ -733,7 +733,7 @@
 .sitem-row__info {
   flex: 1;
   min-width: 0;
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
   font-size: 0.82rem;
   display: flex;
   flex-direction: column;
@@ -783,9 +783,9 @@
   align-items: center;
   gap: 0.4rem;
   padding: 0.35rem 0.45rem;
-  background: #edf4ff;
+  background: var(--ice);
   border-left: 4px solid var(--blue);
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
   font-size: 0.84rem;
 }
 .stop-row__num {
@@ -812,7 +812,7 @@
   gap: 0.2rem;
 }
 .rpanel__status {
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
   font-size: 0.86rem;
   font-weight: bold;
   color: var(--blue);
@@ -822,7 +822,7 @@
   padding: 0.4rem 0.55rem;
   background: rgba(255, 159, 28, 0.2);
   border-left: 4px solid var(--map-amber);
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
   font-size: 0.78rem;
   color: var(--navy);
 }
@@ -847,7 +847,7 @@
   transform: skewX(-6deg);
 }
 .rpanel__k {
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
   font-size: 0.7rem;
   color: var(--sky);
   text-transform: uppercase;
@@ -860,7 +860,7 @@
 .rpanel__badge {
   align-self: flex-start;
   padding: 0.16rem 0.55rem;
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
   font-size: 0.74rem;
   font-weight: bold;
   background: var(--blue);
@@ -877,7 +877,7 @@
 .rpanel__legs {
   margin: 0;
   padding-left: 1.2rem;
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
   font-size: 0.8rem;
   display: flex;
   flex-direction: column;
@@ -899,7 +899,7 @@
   flex-direction: column;
   gap: 0.42rem;
   padding: 0.6rem;
-  background: #f0f6ff;
+  background: var(--ice);
   border-left: 4px solid var(--blue);
 }
 .ipanel__subhead {
@@ -931,12 +931,12 @@
   display: flex;
   gap: 0.55rem;
   padding: 0.5rem;
-  background: #edf4ff;
+  background: var(--ice);
   border: 2px solid var(--navy);
   box-shadow: 3px 3px 0 var(--blue);
 }
 .icard.is-active {
-  background: #d8faff;
+  background: var(--ice);
   border-color: var(--cyan);
   box-shadow: 3px 3px 0 var(--navy);
 }
@@ -950,7 +950,7 @@
 .icard__body {
   flex: 1;
   min-width: 0;
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
   display: flex;
   flex-direction: column;
   gap: 0.22rem;
@@ -1018,7 +1018,7 @@
   padding: 0.4rem 0.55rem;
   background: rgba(30, 215, 96, 0.2);
   border-left: 4px solid var(--map-ok);
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
   font-size: 0.82rem;
 }
 
@@ -1034,7 +1034,7 @@
   color: var(--navy);
   border: 2px solid var(--navy);
   box-shadow: 4px 4px 0 var(--blue);
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
   font-size: 0.85rem;
   font-weight: bold;
   pointer-events: none;

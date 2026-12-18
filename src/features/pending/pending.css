@@ -48,7 +48,7 @@
   flex-shrink: 0;
   background: var(--navy);
   color: var(--cyan);
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
   font-size: 1.15rem;
   font-weight: 800;
   transform: skewX(8deg);
@@ -60,7 +60,7 @@
   border: 0;
   background: transparent;
   color: var(--navy);
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
   font-size: 0.96rem;
   outline: none;
   transform: skewX(8deg);
@@ -130,7 +130,7 @@
 .pending__copy p { margin: 0.15rem 0 0; }
 .pending__elapsed {
   color: var(--sky);
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
   font-size: 0.92rem;
   font-style: normal;
   letter-spacing: 0.02em;
@@ -166,13 +166,13 @@
   border: 2px solid transparent;
   background: var(--navy);
   color: var(--sky);
-  font-family: Arial, sans-serif;
+  font-family: var(--body);
   font-size: 1.4rem;
   line-height: 1;
   cursor: pointer;
   transform: skewX(-8deg);
 }
-.pending__delete:hover { border-color: #ff6b86; color: #ff6b86; }
+.pending__delete:hover { border-color: var(--hot-soft); color: var(--hot-soft); }
 .pending__empty,
 .pending__error {
   margin: 0;
@@ -183,7 +183,7 @@
   box-shadow: 5px 5px 0 var(--blue);
   transform: skewX(-4deg);
 }
-.pending__error { color: #ff6b86; }
+.pending__error { color: var(--hot-soft); }
 .pending__name:focus-visible,
 .pending__add:focus-visible,
 .pending__complete:focus-visible,
