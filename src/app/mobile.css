@@ -4,6 +4,12 @@
 .app {
   height: 100vh;
   height: 100dvh;
+  /* Se dibuja hasta el borde de la pantalla: dejar libre la zona del reloj / cámara.
+     El fondo (.app__bg) sigue cubriéndolo todo, solo el contenido baja. */
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
 }
 
 html,
@@ -19,6 +25,10 @@ body {
 .nav {
   height: calc(5.2rem + env(safe-area-inset-bottom, 0px));
   padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+/* El selector de pestañas termina donde empieza la zona de gestos, no la invade. */
+.nav__cursor {
+  bottom: env(safe-area-inset-bottom, 0px);
 }
 .hud {
   bottom: calc(6.2rem + env(safe-area-inset-bottom, 0px));
