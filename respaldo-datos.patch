@@ -1,0 +1,559 @@
+diff --git a/src-tauri/src/lib.rs b/src-tauri/src/lib.rs
+index 4a277ef..5aac32d 100644
+--- a/src-tauri/src/lib.rs
++++ b/src-tauri/src/lib.rs
+@@ -1,3 +1,32 @@
++mod storage;
++
++use tauri::Manager;
++
++fn data_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
++    app.path().app_data_dir().map_err(|e| e.to_string())
++}
++
++/// Respaldo en archivo de lo que la app guarda en la ventana (ver src/data/persistence.ts).
++#[tauri::command]
++async fn read_snapshot(app: tauri::AppHandle) -> Result<Option<String>, String> {
++    storage::read_snapshot(&data_dir(&app)?)
++}
++
++#[tauri::command]
++async fn write_snapshot(app: tauri::AppHandle, json: String) -> Result<(), String> {
++    storage::write_snapshot(&data_dir(&app)?, &json)
++}
++
++#[tauri::command]
++async fn write_backup(app: tauri::AppHandle, label: String, json: String) -> Result<String, String> {
++    storage::write_backup(&data_dir(&app)?, &label, &json)
++}
++
++#[tauri::command]
++async fn storage_dir(app: tauri::AppHandle) -> Result<String, String> {
++    Ok(data_dir(&app)?.to_string_lossy().into_owned())
++}
++
+ // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
+ #[tauri::command]
+ fn greet(name: &str) -> String {
+@@ -8,7 +37,7 @@ fn greet(name: &str) -> String {
+ pub fn run() {
+     tauri::Builder::default()
+         .plugin(tauri_plugin_opener::init())
+-        .invoke_handler(tauri::generate_handler![greet])
++        .invoke_handler(tauri::generate_handler![greet, read_snapshot, write_snapshot, write_backup, storage_dir])
+         .run(tauri::generate_context!())
+         .expect("error while running tauri application");
+ }
+diff --git a/src-tauri/src/storage.rs b/src-tauri/src/storage.rs
+new file mode 100644
+index 0000000..aecfaf1
+--- /dev/null
++++ b/src-tauri/src/storage.rs
+@@ -0,0 +1,179 @@
++//! Respaldo en archivos de los datos de la app (carpeta de datos del usuario).
++//! Solo usa la librería estándar: no depende de Tauri, así se puede probar sola.
++
++use std::fs;
++use std::io::Write;
++use std::path::{Path, PathBuf};
++use std::sync::atomic::{AtomicBool, Ordering};
++use std::time::{SystemTime, UNIX_EPOCH};
++
++const DATA_FILE: &str = "fedeplace-data.json";
++const BACKUPS_DIR: &str = "backups";
++const AUTO_EVERY_SECS: u64 = 30 * 60; // un respaldo automático cada 30 minutos como mucho
++const KEEP_AUTO: usize = 20;
++const KEEP_START: usize = 10;
++
++/// Primera escritura de esta ejecución: se guarda copia de lo que había al abrir.
++static FIRST_WRITE: AtomicBool = AtomicBool::new(true);
++
++fn now_secs() -> u64 {
++    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
++}
++
++fn io_err(what: &str, e: std::io::Error) -> String {
++    format!("{what}: {e}")
++}
++
++fn backups_dir(dir: &Path) -> Result<PathBuf, String> {
++    let b = dir.join(BACKUPS_DIR);
++    fs::create_dir_all(&b).map_err(|e| io_err("No se pudo crear la carpeta de respaldos", e))?;
++    Ok(b)
++}
++
++/// Respaldos "<prefijo>-<segundos>.json" ordenados del más viejo al más nuevo.
++fn list_backups(backups: &Path, prefix: &str) -> Vec<(u64, PathBuf)> {
++    let mut found: Vec<(u64, PathBuf)> = fs::read_dir(backups)
++        .into_iter()
++        .flatten()
++        .flatten()
++        .filter_map(|entry| {
++            let name = entry.file_name().to_string_lossy().into_owned();
++            let secs = name.strip_prefix(&format!("{prefix}-"))?.strip_suffix(".json")?.parse().ok()?;
++            Some((secs, entry.path()))
++        })
++        .collect();
++    found.sort();
++    found
++}
++
++fn prune(backups: &Path, prefix: &str, keep: usize) {
++    let all = list_backups(backups, prefix);
++    for (_, path) in all.iter().take(all.len().saturating_sub(keep)) {
++        let _ = fs::remove_file(path);
++    }
++}
++
++/// Copia el archivo actual a respaldos antes de pisarlo. Si falla, no impide guardar.
++fn backup_previous(dir: &Path, file: &Path, first_of_run: bool) {
++    let Ok(backups) = backups_dir(dir) else { return };
++    let now = now_secs();
++    if first_of_run {
++        if fs::copy(file, backups.join(format!("start-{now}.json"))).is_ok() {
++            prune(&backups, "start", KEEP_START);
++        }
++    }
++    let newest_auto = list_backups(&backups, "auto").last().map(|(s, _)| *s).unwrap_or(0);
++    if now.saturating_sub(newest_auto) >= AUTO_EVERY_SECS
++        && fs::copy(file, backups.join(format!("auto-{now}.json"))).is_ok()
++    {
++        prune(&backups, "auto", KEEP_AUTO);
++    }
++}
++
++pub fn read_snapshot(dir: &Path) -> Result<Option<String>, String> {
++    match fs::read_to_string(dir.join(DATA_FILE)) {
++        Ok(text) => Ok(Some(text)),
++        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
++        Err(e) => Err(io_err("No se pudo leer el respaldo", e)),
++    }
++}
++
++/// Escritura atómica: primero a un temporal y después se renombra, así un corte
++/// de luz a mitad de camino no deja el archivo a medias.
++pub fn write_snapshot(dir: &Path, json: &str) -> Result<(), String> {
++    write_snapshot_inner(dir, json, FIRST_WRITE.swap(false, Ordering::SeqCst))
++}
++
++fn write_snapshot_inner(dir: &Path, json: &str, first_of_run: bool) -> Result<(), String> {
++    if json.trim().is_empty() {
++        return Err("Respaldo vacío: no se guardó nada".into());
++    }
++    fs::create_dir_all(dir).map_err(|e| io_err("No se pudo crear la carpeta de datos", e))?;
++    let file = dir.join(DATA_FILE);
++    if file.exists() {
++        backup_previous(dir, &file, first_of_run);
++    }
++    let tmp = dir.join(format!("{DATA_FILE}.tmp"));
++    let mut f = fs::File::create(&tmp).map_err(|e| io_err("No se pudo escribir el respaldo", e))?;
++    f.write_all(json.as_bytes()).map_err(|e| io_err("No se pudo escribir el respaldo", e))?;
++    f.sync_all().map_err(|e| io_err("No se pudo escribir el respaldo", e))?;
++    drop(f);
++    fs::rename(&tmp, &file).map_err(|e| io_err("No se pudo reemplazar el respaldo", e))
++}
++
++/// Guarda una copia suelta (por ejemplo, lo que había antes de restaurar).
++pub fn write_backup(dir: &Path, label: &str, json: &str) -> Result<String, String> {
++    let clean: String = label.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
++    let clean = if clean.is_empty() { "copia".to_string() } else { clean };
++    let path = backups_dir(dir)?.join(format!("{clean}-{}.json", now_secs()));
++    fs::write(&path, json).map_err(|e| io_err("No se pudo guardar la copia", e))?;
++    Ok(path.to_string_lossy().into_owned())
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn temp(name: &str) -> PathBuf {
++        let d = std::env::temp_dir().join(format!("fp-test-{name}-{}", now_secs()));
++        let _ = fs::remove_dir_all(&d);
++        d
++    }
++
++    #[test]
++    fn read_without_file_is_none() {
++        assert_eq!(read_snapshot(&temp("none")).unwrap(), None);
++    }
++
++    #[test]
++    fn write_then_read_and_overwrite() {
++        let d = temp("rw");
++        write_snapshot(&d, "{\"a\":1}").unwrap();
++        assert_eq!(read_snapshot(&d).unwrap().as_deref(), Some("{\"a\":1}"));
++        write_snapshot(&d, "{\"a\":2}").unwrap();
++        assert_eq!(read_snapshot(&d).unwrap().as_deref(), Some("{\"a\":2}"));
++        assert!(!d.join("fedeplace-data.json.tmp").exists());
++    }
++
++    #[test]
++    fn empty_never_overwrites() {
++        let d = temp("empty");
++        write_snapshot(&d, "{\"a\":1}").unwrap();
++        assert!(write_snapshot(&d, "  ").is_err());
++        assert_eq!(read_snapshot(&d).unwrap().as_deref(), Some("{\"a\":1}"));
++    }
++
++    #[test]
++    fn previous_content_is_kept_in_backups() {
++        let d = temp("bk");
++        write_snapshot_inner(&d, "{\"v\":1}", true).unwrap();
++        write_snapshot_inner(&d, "{\"v\":2}", false).unwrap();
++        write_snapshot_inner(&d, "{\"v\":3}", true).unwrap();
++        let b = d.join("backups");
++        let start = list_backups(&b, "start");
++        assert_eq!(start.len(), 1); // mismo segundo: el 2.º "start" pisa al 1.º
++        assert_eq!(fs::read_to_string(&start[0].1).unwrap(), "{\"v\":2}");
++        assert_eq!(list_backups(&b, "auto").len(), 1); // el primero también, hace más de 30 min que no había
++    }
++
++    #[test]
++    fn prune_keeps_newest() {
++        let d = temp("prune");
++        let b = backups_dir(&d).unwrap();
++        for s in 1..=25u64 {
++            fs::write(b.join(format!("auto-{s}.json")), "x").unwrap();
++        }
++        prune(&b, "auto", KEEP_AUTO);
++        let left = list_backups(&b, "auto");
++        assert_eq!(left.len(), 20);
++        assert_eq!(left[0].0, 6);
++    }
++
++    #[test]
++    fn manual_backup_sanitizes_label() {
++        let d = temp("man");
++        let p = write_backup(&d, "../antes de restaurar!", "{}").unwrap();
++        assert!(p.contains("antesderestaurar-"));
++        assert!(Path::new(&p).starts_with(d.join("backups")));
++    }
++}
+diff --git a/src/app/theme.css b/src/app/theme.css
+index 513931a..1d1b8aa 100644
+--- a/src/app/theme.css
++++ b/src/app/theme.css
+@@ -83,6 +83,13 @@ button:not(:disabled):active { filter: brightness(0.82); }
+ .ideas__item { transition: transform 0.2s var(--ease-pop), background 0.15s, color 0.15s; }
+ .ideas__item:hover:not(.is-on) { transform: translateX(10px); background: var(--white); color: var(--navy); }
+ 
++/* ---------- Aviso de problemas con los datos (src/data/persistence.ts) ---------- */
++.p3-alert {
++  position: fixed; inset: 0 0 auto 0; z-index: 9999; padding: 0.7rem 1.4rem; cursor: pointer;
++  background: var(--hot); color: var(--white); border-bottom: 4px solid var(--navy);
++  font-size: 1.15rem; font-style: italic; text-align: center;
++}
++
+ @media (prefers-reduced-motion: reduce) {
+   .fin__title, .ideas__heading, .iboard__title, .board__title, .pending__title, .cal__title,
+   .panel--full > .panel__ghost, .cols > *, .icols > *, .fin-hero-row > *, .fin-kpis > *,
+diff --git a/src/data/persistence.ts b/src/data/persistence.ts
+new file mode 100644
+index 0000000..4248169
+--- /dev/null
++++ b/src/data/persistence.ts
+@@ -0,0 +1,281 @@
++import { invoke } from "@tauri-apps/api/core";
++
++/**
++ * Respaldo en disco de todo lo que la app guarda en la ventana
++ * (localStorage + IndexedDB). Solo actúa dentro de la app de escritorio.
++ *
++ * - Al abrir: si el almacenamiento de la ventana está vacío (o es más viejo que el
++ *   archivo), restaura desde el archivo, antes de que arranque la interfaz.
++ * - Mientras se usa: ante cualquier cambio, guarda un respaldo completo (con demora).
++ * - Si algo falla, avisa con una barra roja en lugar de fallar en silencio.
++ *
++ * Los repositorios no cambian: siguen leyendo y escribiendo como siempre.
++ */
++
++const META_KEY = "fp:savedAt";
++const DEBOUNCE_MS = 700;
++
++interface IndexDump { name: string; keyPath: string | string[]; unique: boolean; multiEntry: boolean }
++interface StoreDump {
++  name: string;
++  keyPath: string | string[] | null;
++  autoIncrement: boolean;
++  indexes: IndexDump[];
++  rows: { key?: IDBValidKey; value: unknown }[];
++}
++interface DbDump { name: string; version: number; stores: StoreDump[] }
++interface Snapshot { v: 1; savedAt: number; local: Record<string, string>; idb: DbDump[] }
++
++const isTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
++const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
++
++// Referencias originales: las escrituras propias no deben contar como cambios.
++const rawSet = Storage.prototype.setItem;
++const rawGet = Storage.prototype.getItem;
++
++let ready = false; // se activa recién cuando terminó el arranque
++let dirty = false;
++let timer: number | undefined;
++let writing = false;
++
++function notify(text: string) {
++  const el = document.createElement("div");
++  el.className = "p3-alert";
++  el.setAttribute("role", "alert");
++  el.textContent = `${text} (tocá para cerrar)`;
++  el.onclick = () => el.remove();
++  document.body.appendChild(el);
++}
++
++function markDirty() {
++  if (!ready) return;
++  dirty = true;
++  if (timer === undefined) timer = window.setTimeout(() => void flush(), DEBOUNCE_MS);
++}
++
++function watchChanges() {
++  const P = Storage.prototype;
++  const { removeItem, clear } = P;
++  P.setItem = function (this: Storage, k: string, v: string) {
++    rawSet.call(this, k, v);
++    if (this === localStorage && k !== META_KEY) markDirty();
++  };
++  P.removeItem = function (this: Storage, k: string) {
++    removeItem.call(this, k);
++    if (this === localStorage && k !== META_KEY) markDirty();
++  };
++  P.clear = function (this: Storage) {
++    clear.call(this);
++    if (this === localStorage) markDirty();
++  };
++  for (const method of ["put", "add", "delete", "clear"] as const) {
++    const original = IDBObjectStore.prototype[method] as (...a: unknown[]) => IDBRequest;
++    IDBObjectStore.prototype[method] = function (this: IDBObjectStore, ...args: unknown[]) {
++      markDirty();
++      return original.apply(this, args);
++    } as never;
++  }
++}
++
++/* ---------- IndexedDB: volcado y restauración ---------- */
++
++const wait = <T,>(req: IDBRequest<T>) =>
++  new Promise<T>((resolve, reject) => {
++    req.onsuccess = () => resolve(req.result);
++    req.onerror = () => reject(req.error);
++  });
++
++const done = (tx: IDBTransaction) =>
++  new Promise<void>((resolve, reject) => {
++    tx.oncomplete = () => resolve();
++    tx.onerror = () => reject(tx.error);
++    tx.onabort = () => reject(tx.error ?? new Error("Transacción cancelada"));
++  });
++
++function openExisting(name: string): Promise<IDBDatabase> {
++  return new Promise((resolve, reject) => {
++    const req = indexedDB.open(name);
++    req.onsuccess = () => resolve(req.result);
++    req.onerror = () => reject(req.error);
++    req.onblocked = () => reject(new Error(`Base "${name}" bloqueada`));
++  });
++}
++
++async function dumpIdb(): Promise<DbDump[]> {
++  const dumps: DbDump[] = [];
++  for (const info of await indexedDB.databases()) {
++    if (!info.name) continue;
++    const db = await openExisting(info.name);
++    try {
++      const names = Array.from(db.objectStoreNames);
++      const stores: StoreDump[] = [];
++      if (names.length > 0) {
++        const tx = db.transaction(names, "readonly");
++        const jobs = names.map(async (name) => {
++          const os = tx.objectStore(name);
++          const values = await wait(os.getAll());
++          const keys = os.keyPath === null ? await wait(os.getAllKeys()) : [];
++          stores.push({
++            name,
++            keyPath: os.keyPath,
++            autoIncrement: os.autoIncrement,
++            indexes: Array.from(os.indexNames).map((i) => {
++              const ix = os.index(i);
++              return { name: i, keyPath: ix.keyPath, unique: ix.unique, multiEntry: ix.multiEntry };
++            }),
++            rows: values.map((value, n) => (os.keyPath === null ? { key: keys[n], value } : { value })),
++          });
++        });
++        await Promise.all(jobs);
++        await done(tx);
++      }
++      dumps.push({ name: info.name, version: db.version, stores });
++    } finally {
++      db.close();
++    }
++  }
++  return dumps;
++}
++
++async function deleteAllDbs() {
++  for (const info of await indexedDB.databases()) {
++    if (!info.name) continue;
++    await new Promise<void>((resolve, reject) => {
++      const req = indexedDB.deleteDatabase(info.name!);
++      req.onsuccess = () => resolve();
++      req.onerror = () => reject(req.error);
++      req.onblocked = () => reject(new Error(`No se pudo reemplazar "${info.name}": está en uso`));
++    });
++  }
++}
++
++async function restoreDb(dump: DbDump) {
++  const db = await new Promise<IDBDatabase>((resolve, reject) => {
++    const req = indexedDB.open(dump.name, dump.version);
++    req.onupgradeneeded = () => {
++      for (const s of dump.stores) {
++        const os = req.result.createObjectStore(s.name, {
++          ...(s.keyPath === null ? {} : { keyPath: s.keyPath }),
++          autoIncrement: s.autoIncrement,
++        });
++        for (const ix of s.indexes) os.createIndex(ix.name, ix.keyPath, { unique: ix.unique, multiEntry: ix.multiEntry });
++      }
++    };
++    req.onsuccess = () => resolve(req.result);
++    req.onerror = () => reject(req.error);
++  });
++  try {
++    const withRows = dump.stores.filter((s) => s.rows.length > 0);
++    if (withRows.length === 0) return;
++    const tx = db.transaction(withRows.map((s) => s.name), "readwrite");
++    for (const s of withRows) {
++      const os = tx.objectStore(s.name);
++      for (const row of s.rows) {
++        if (s.keyPath === null) os.put(row.value, row.key);
++        else os.put(row.value);
++      }
++    }
++    await done(tx);
++  } finally {
++    db.close();
++  }
++}
++
++/* ---------- Instantánea completa ---------- */
++
++async function takeSnapshot(): Promise<Snapshot> {
++  const local: Record<string, string> = {};
++  for (let i = 0; i < localStorage.length; i++) {
++    const k = localStorage.key(i)!;
++    if (k !== META_KEY) local[k] = localStorage.getItem(k) ?? "";
++  }
++  return { v: 1, savedAt: Date.now(), local, idb: await dumpIdb() };
++}
++
++const hasData = (s: Snapshot) =>
++  Object.keys(s.local).length > 0 || s.idb.some((d) => d.stores.some((st) => st.rows.length > 0));
++
++async function restore(s: Snapshot) {
++  localStorage.clear();
++  for (const [k, v] of Object.entries(s.local)) rawSet.call(localStorage, k, v);
++  await deleteAllDbs();
++  for (const dump of s.idb) await restoreDb(dump);
++  rawSet.call(localStorage, META_KEY, String(s.savedAt));
++}
++
++async function flush() {
++  timer = undefined;
++  if (!dirty) return;
++  if (writing) {
++    timer = window.setTimeout(() => void flush(), DEBOUNCE_MS);
++    return;
++  }
++  dirty = false;
++  writing = true;
++  try {
++    const snap = await takeSnapshot();
++    if (!hasData(snap)) return; // nunca pisar un respaldo bueno con uno vacío
++    await invoke("write_snapshot", { json: JSON.stringify(snap) });
++    rawSet.call(localStorage, META_KEY, String(snap.savedAt));
++  } catch (e) {
++    dirty = true;
++    notify(`No se pudo guardar el respaldo en disco: ${message(e)}`);
++  } finally {
++    writing = false;
++  }
++}
++
++/** ¿Anda el almacenamiento de la ventana? Si no, lo que cargues se perdería al cambiar de pestaña. */
++async function checkStorage(): Promise<string | null> {
++  try {
++    rawSet.call(localStorage, "fp:probe", "1");
++    if (rawGet.call(localStorage, "fp:probe") !== "1") return "no conserva los datos";
++    localStorage.removeItem("fp:probe");
++    indexedDB.databases(); // falla si IndexedDB está bloqueado
++    return null;
++  } catch (e) {
++    return message(e);
++  }
++}
++
++export async function initPersistence(): Promise<void> {
++  if (!isTauri()) return;
++  watchChanges();
++  try {
++    const problem = await checkStorage();
++    if (problem) {
++      let where = "";
++      try {
++        where = ` Carpeta de datos: ${await invoke<string>("storage_dir")}`;
++      } catch { /* sin carpeta */ }
++      notify(`El almacenamiento de la ventana no funciona (${problem}): lo que cargues no se va a conservar.${where}`);
++    }
++
++    const raw = await invoke<string | null>("read_snapshot");
++    const local = await takeSnapshot();
++    const localAt = Number(rawGet.call(localStorage, META_KEY) ?? 0);
++    if (raw) {
++      const file = JSON.parse(raw) as Snapshot;
++      const localEmpty = !hasData(local);
++      if (file.v === 1 && hasData(file) && (localEmpty || (localAt > 0 && file.savedAt > localAt))) {
++        if (!localEmpty) await invoke("write_backup", { label: "antes_de_restaurar", json: JSON.stringify(local) });
++        await restore(file);
++        return;
++      }
++    }
++    // Todo en orden: si hay datos que todavía no están en el archivo, se guardan.
++    if (hasData(local) && (!raw || localAt === 0)) {
++      ready = true;
++      markDirty();
++    }
++  } catch (e) {
++    notify(`No se pudo usar el respaldo en disco: ${message(e)}`);
++  } finally {
++    ready = true;
++    const flushNow = () => {
++      if (dirty) void flush();
++    };
++    document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && flushNow());
++    window.addEventListener("pagehide", flushNow);
++  }
++}
+diff --git a/src/main.tsx b/src/main.tsx
+index f7b6b90..81dd2fe 100644
+--- a/src/main.tsx
++++ b/src/main.tsx
+@@ -1,9 +1,13 @@
+ import React from "react";
+ import ReactDOM from "react-dom/client";
+ import App from "./app/App";
++import { initPersistence } from "./data/persistence";
+ 
+-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+-  <React.StrictMode>
+-    <App />
+-  </React.StrictMode>,
+-);
++// La interfaz arranca recién cuando los datos están listos (restaurados si hizo falta).
++void initPersistence().finally(() => {
++  ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
++    <React.StrictMode>
++      <App />
++    </React.StrictMode>,
++  );
++});

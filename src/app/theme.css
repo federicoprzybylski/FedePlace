@@ -83,6 +83,13 @@ button:not(:disabled):active { filter: brightness(0.82); }
 .ideas__item { transition: transform 0.2s var(--ease-pop), background 0.15s, color 0.15s; }
 .ideas__item:hover:not(.is-on) { transform: translateX(10px); background: var(--white); color: var(--navy); }
 
+/* ---------- Aviso de problemas con los datos (src/data/persistence.ts) ---------- */
+.p3-alert {
+  position: fixed; inset: 0 0 auto 0; z-index: 9999; padding: 0.7rem 1.4rem; cursor: pointer;
+  background: var(--hot); color: var(--white); border-bottom: 4px solid var(--navy);
+  font-size: 1.15rem; font-style: italic; text-align: center;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .fin__title, .ideas__heading, .iboard__title, .board__title, .pending__title, .cal__title,
   .panel--full > .panel__ghost, .cols > *, .icols > *, .fin-hero-row > *, .fin-kpis > *,
