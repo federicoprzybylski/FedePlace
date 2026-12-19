@@ -1,4 +1,5 @@
 import { getApp, getApps, initializeApp } from "firebase/app";
+import { getAnalytics, isSupported } from "firebase/analytics";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut as fbSignOut } from "firebase/auth";
 import type { User } from "firebase/auth";
 import { deleteDoc, doc, getDoc, initializeFirestore, runTransaction, setDoc } from "firebase/firestore";
@@ -7,15 +8,22 @@ import { ConflictError } from "./syncCore";
 import type { CloudPort, CloudUser, RemoteMeta } from "./syncCore";
 
 const config = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY as string | undefined,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN as string | undefined,
-  // Usamos "fedeplace" como respaldo directo
+  apiKey: (import.meta.env.VITE_FIREBASE_API_KEY as string | undefined) || "AIzaSyDVmNNc9CDv9CAA5BtZnXQpvv5ILIthkT8",
+  authDomain: (import.meta.env.VITE_FIREBASE_AUTH_DOMAIN as string | undefined) || "fedeplace.firebaseapp.com",
   projectId: (import.meta.env.VITE_FIREBASE_PROJECT_ID as string | undefined) || "fedeplace",
-  appId: import.meta.env.VITE_FIREBASE_APP_ID as string | undefined,
+  storageBucket: (import.meta.env.VITE_FIREBASE_STORAGE_BUCKET as string | undefined) || "fedeplace.firebasestorage.app",
+  messagingSenderId: (import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID as string | undefined) || "980183625159",
+  appId: (import.meta.env.VITE_FIREBASE_APP_ID as string | undefined) || "1:980183625159:web:aee496a9a1493e1b6dfde2",
+  measurementId: (import.meta.env.VITE_FIREBASE_MEASUREMENT_ID as string | undefined) || "G-ND5MNKW7CZ",
 };
 
 // Evita errores de re-inicialización en desarrollo con React
 const app = getApps().length ? getApp() : initializeApp(config);
+void isSupported()
+  .then((supported) => {
+    if (supported) getAnalytics(app);
+  })
+  .catch(() => {});
 
 const toUser = (u: User | null): CloudUser | null => (u ? { uid: u.uid, email: u.email } : null);
 
