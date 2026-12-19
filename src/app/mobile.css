@@ -1,0 +1,94 @@
+/* ===== Ajustes para celular / PWA. Se importa al final de App.tsx para ganar a los CSS de cada sección. ===== */
+
+/* Que el layout use el alto realmente visible (la barra del navegador móvil sube y baja). */
+.app {
+  height: 100vh;
+  height: 100dvh;
+}
+
+html,
+body {
+  overscroll-behavior: none; /* sin "tirar para refrescar" ni rebote que mueva toda la app */
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Zonas seguras (notch arriba, barra de gestos abajo) */
+.nav {
+  height: calc(5.2rem + env(safe-area-inset-bottom, 0px));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.hud {
+  bottom: calc(6.2rem + env(safe-area-inset-bottom, 0px));
+  right: calc(2rem + env(safe-area-inset-right, 0px));
+}
+
+/* Pantalla táctil: el scroll con el dedo sigue funcionando sobre las tarjetas.
+   Para moverlas se mantiene presionado un instante (ver src/app/touchDrag.ts). */
+@media (pointer: coarse) {
+  .card,
+  .icard-k,
+  .chip {
+    touch-action: pan-x pan-y;
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+  .keys {
+    display: none;
+  }
+  /* Objetivos táctiles más cómodos */
+  .icol__tool,
+  .icard-k__x,
+  .ibtn,
+  .sync__btn {
+    min-height: 2.4rem;
+  }
+  .icard-k__x {
+    min-width: 2.4rem;
+  }
+  /* iOS hace zoom al enfocar un campo con letra menor a 16px */
+  input,
+  select,
+  textarea {
+    font-size: max(16px, 1em);
+  }
+  input,
+  textarea {
+    user-select: text;
+  }
+}
+
+/* Barra inferior: con 9 pestañas no entran en un celular, así que se desliza horizontalmente. */
+@media (max-width: 720px) {
+  .nav {
+    --tab-w: 6.2rem;
+    grid-template-columns: repeat(var(--n), var(--tab-w));
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .nav::-webkit-scrollbar {
+    display: none;
+  }
+  .nav__cursor {
+    width: var(--tab-w);
+    transform: translateX(calc(var(--i) * var(--tab-w))) skewX(-14deg);
+  }
+  .hud {
+    right: calc(0.6rem + env(safe-area-inset-right, 0px));
+  }
+}
+
+/* Celular en horizontal: barra más baja para dejar lugar al contenido */
+@media (max-height: 480px) and (orientation: landscape) {
+  .nav {
+    height: calc(3.4rem + env(safe-area-inset-bottom, 0px));
+  }
+  .hud {
+    bottom: calc(4.2rem + env(safe-area-inset-bottom, 0px));
+  }
+}

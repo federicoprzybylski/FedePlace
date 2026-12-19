@@ -8,6 +8,7 @@ import type { CalCard } from "./useCalendarCards";
 import { Chip } from "./Chip";
 import WeekView from "./WeekView";
 import "./calendar.css";
+import { armHold, lockTouchScroll, TOUCH_SCROLL_PX } from "../../app/touchDrag";
 import { pendingRepository } from "../../data/repositories/pendingRepository";
 import type { PendingActivity } from "../../domain/pending";
 
@@ -27,6 +28,8 @@ interface Drag {
   ox: number;
   oy: number;
   w: number;
+  touch: boolean;
+  hold: boolean;
   target: Target | null;
 }
 
@@ -101,7 +104,12 @@ export default function CalendarFeature() {
     const onMove = (e: PointerEvent) => {
       const d = dragRef.current;
       if (!d) return;
-      const active = d.active || Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 6;
+      const dist = Math.hypot(e.clientX - d.sx, e.clientY - d.sy);
+      if (d.touch && !d.hold && !d.active) {
+        if (dist > TOUCH_SCROLL_PX) setD(null); // el dedo se movió antes: es scroll
+        return;
+      }
+      const active = d.active || dist > 6;
       if (active) setD({ ...d, active, x: e.clientX, y: e.clientY, target: findTarget(e.clientX, e.clientY) });
     };
     // Cada cuadro: auto-scroll y recálculo del destino (también si se usa la rueda).
@@ -125,7 +133,9 @@ export default function CalendarFeature() {
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onUp);
     window.addEventListener("keydown", onKey);
+    const unlock = lockTouchScroll(() => dragRef.current?.active === true);
     return () => {
+      unlock();
       cancelAnimationFrame(frame);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
@@ -137,8 +147,15 @@ export default function CalendarFeature() {
   const startDrag = (e: RPointerEvent<HTMLElement>, c: CalCard) => {
     if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
     const r = e.currentTarget.getBoundingClientRect();
+    const touch = e.pointerType === "touch";
+    if (touch) {
+      armHold(() => {
+        const d = dragRef.current;
+        if (d && d.key === c.key && !d.active) setD({ ...d, hold: true });
+      });
+    }
     setD({
-      key: c.key, active: false, sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY,
+      key: c.key, touch, hold: !touch, active: false, sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY,
       ox: e.clientX - r.left, oy: e.clientY - r.top, w: r.width, target: null,
     });
   };

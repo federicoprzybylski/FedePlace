@@ -1,0 +1,17 @@
+{
+  "name": "FedePlace",
+  "short_name": "FedePlace",
+  "description": "Finanzas, tareas, calendario, mapa e ítems en un solo lugar. Funciona sin conexión y se sincroniza con tu cuenta.",
+  "lang": "es-AR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#020618",
+  "theme_color": "#040a2c",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

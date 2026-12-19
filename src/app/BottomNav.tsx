@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import type { CSSProperties } from "react";
 import { TABS } from "./tabs";
 
@@ -8,9 +9,19 @@ interface Props {
 
 export default function BottomNav({ active, onSelect }: Props) {
   const style = { "--i": active, "--n": TABS.length } as CSSProperties;
+  const navRef = useRef<HTMLElement>(null);
+
+  // En pantallas angostas la barra se desplaza: mantener la pestaña activa a la vista.
+  useEffect(() => {
+    const nav = navRef.current;
+    const btn = nav?.querySelectorAll<HTMLElement>(".nav__item")[active];
+    if (!nav || !btn || nav.scrollWidth <= nav.clientWidth) return;
+    const left = btn.offsetLeft - (nav.clientWidth - btn.offsetWidth) / 2;
+    nav.scrollTo({ left, behavior: "smooth" });
+  }, [active]);
 
   return (
-    <nav className="nav" style={style} aria-label="Secciones">
+    <nav ref={navRef} className="nav" style={style} aria-label="Secciones">
       {/* Un único bloque que se desliza hasta la pestaña activa */}
       <div className="nav__cursor" aria-hidden="true" />
       {TABS.map((tab, i) => (

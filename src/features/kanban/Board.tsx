@@ -3,6 +3,7 @@ import type { CSSProperties, PointerEvent as RPointerEvent } from "react";
 import { COLORS, STATUSES, colorHex } from "../../domain/card";
 import type { BoardId, Card, Status } from "../../domain/card";
 import { useBoard } from "./useBoard";
+import { armHold, lockTouchScroll, TOUCH_SCROLL_PX } from "../../app/touchDrag";
 
 interface Target {
   status: Status;
@@ -18,6 +19,8 @@ interface Drag {
   ox: number;
   oy: number;
   w: number;
+  touch: boolean;
+  hold: boolean;
   target: Target | null;
 }
 
@@ -137,7 +140,12 @@ export default function Board({
     const onMove = (e: PointerEvent) => {
       const d = dragRef.current;
       if (!d) return;
-      const active = d.active || Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 6;
+      const dist = Math.hypot(e.clientX - d.sx, e.clientY - d.sy);
+      if (d.touch && !d.hold && !d.active) {
+        if (dist > TOUCH_SCROLL_PX) setD(null); // el dedo se movió antes: es scroll
+        return;
+      }
+      const active = d.active || dist > 6;
       if (active) setD({ ...d, active, x: e.clientX, y: e.clientY, target: findTarget(e.clientX, e.clientY) });
     };
     const onUp = () => {
@@ -150,7 +158,9 @@ export default function Board({
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onUp);
     window.addEventListener("keydown", onKey);
+    const unlock = lockTouchScroll(() => dragRef.current?.active === true);
     return () => {
+      unlock();
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
@@ -161,8 +171,15 @@ export default function Board({
   const startDrag = (e: RPointerEvent<HTMLElement>, card: Card) => {
     if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
     const r = e.currentTarget.getBoundingClientRect();
+    const touch = e.pointerType === "touch";
+    if (touch) {
+      armHold(() => {
+        const d = dragRef.current;
+        if (d && d.id === card.id && !d.active) setD({ ...d, hold: true });
+      });
+    }
     setD({
-      id: card.id, active: false, sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY,
+      id: card.id, touch, hold: !touch, active: false, sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY,
       ox: e.clientX - r.left, oy: e.clientY - r.top, w: r.width, target: null,
     });
   };

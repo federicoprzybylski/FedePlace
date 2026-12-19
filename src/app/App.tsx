@@ -13,6 +13,7 @@ import { WardrobeFeature } from "../features/wardrobe";
 import { SyncChip } from "../features/sync";
 import "./App.css";
 import "./theme.css";
+import "./mobile.css";
 
 const SLIDE_MS = 480;
 

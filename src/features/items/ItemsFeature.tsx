@@ -7,6 +7,7 @@ import type { ItemCard, ItemCategory } from "../../domain/item";
 import { ITEM_CATEGORY_SUGGESTIONS } from "../map/config";
 import { compressImageToDataUrl, formatPrice, parsePriceInput } from "../map/format";
 import { useEscapeStack } from "../map/useEscapeStack";
+import { armHold, lockTouchScroll, TOUCH_SCROLL_PX } from "../../app/touchDrag";
 import { mapActions, useMapStore } from "../map/useMapStore";
 import "./items.css";
 
@@ -29,6 +30,10 @@ interface Drag {
   ox: number;
   oy: number;
   w: number;
+  /** El puntero es un dedo: el arrastre exige mantener presionado. */
+  touch: boolean;
+  /** Ya pasó la espera de pulsación larga (siempre true con mouse). */
+  hold: boolean;
   target: Target | null;
 }
 
@@ -675,7 +680,12 @@ export default function ItemsFeature({ onJumpToMap }: Props) {
     const onMove = (e: PointerEvent) => {
       const d = dragRef.current;
       if (!d) return;
-      const active = d.active || Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 6;
+      const dist = Math.hypot(e.clientX - d.sx, e.clientY - d.sy);
+      if (d.touch && !d.hold && !d.active) {
+        if (dist > TOUCH_SCROLL_PX) setD(null); // el dedo se movió antes: es scroll
+        return;
+      }
+      const active = d.active || dist > 6;
       if (!active) return;
 
       // Auto-scroll horizontal y vertical suave al acercar la tarjeta a los bordes
@@ -736,7 +746,9 @@ export default function ItemsFeature({ onJumpToMap }: Props) {
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onUp);
     window.addEventListener("keydown", onKey);
+    const unlock = lockTouchScroll(() => dragRef.current?.active === true);
     return () => {
+      unlock();
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
@@ -772,8 +784,17 @@ export default function ItemsFeature({ onJumpToMap }: Props) {
       return;
     }
     const r = e.currentTarget.getBoundingClientRect();
+    const touch = e.pointerType === "touch";
+    if (touch) {
+      armHold(() => {
+        const d = dragRef.current;
+        if (d && d.id === item.id && !d.active) setD({ ...d, hold: true });
+      });
+    }
     setD({
       id: item.id,
+      touch,
+      hold: !touch,
       active: false,
       sx: e.clientX,
       sy: e.clientY,
