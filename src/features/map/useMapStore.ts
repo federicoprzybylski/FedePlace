@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { COLORS } from "../../domain/palette";
 import { createId } from "../../domain/place";
 import type { PinColorId, Place, PlaceData, RouteStop, TravelMode } from "../../domain/place";
-import { storeItemKey, UNCATEGORIZED_CATEGORY_ID } from "../../domain/item";
+import { normalizeItemUrl, storeItemKey, UNCATEGORIZED_CATEGORY_ID } from "../../domain/item";
 import type {
   ItemCard,
   ItemCardDraft,
@@ -633,6 +633,7 @@ export const mapActions = {
       note: draft.note.trim(),
       defaultPrice: draft.defaultPrice,
       imageDataUrl: draft.imageDataUrl,
+      url: normalizeItemUrl(draft.url),
       createdAt: now,
       updatedAt: now,
     };
@@ -674,6 +675,7 @@ export const mapActions = {
       note: draft.note.trim(),
       defaultPrice: draft.defaultPrice,
       imageDataUrl: draft.imageDataUrl,
+      url: normalizeItemUrl(draft.url),
       updatedAt: Date.now(),
     };
 

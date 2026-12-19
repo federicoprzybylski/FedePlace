@@ -1,0 +1,208 @@
+diff --git a/src/data/repositories/itemRepository.ts b/src/data/repositories/itemRepository.ts
+index 5c47049..95cab1a 100644
+--- a/src/data/repositories/itemRepository.ts
++++ b/src/data/repositories/itemRepository.ts
+@@ -1,7 +1,7 @@
+ import { COLORS } from "../../domain/palette";
+ import { createId } from "../../domain/place";
+ import type { PinColorId } from "../../domain/place";
+-import { storeItemKey, UNCATEGORIZED_CATEGORY_ID } from "../../domain/item";
++import { normalizeItemUrl, storeItemKey, UNCATEGORIZED_CATEGORY_ID } from "../../domain/item";
+ import type { ItemCard, ItemCategory, StoreItemLink } from "../../domain/item";
+ import {
+   dbDelete,
+@@ -74,6 +74,7 @@ export function sanitizeItem(raw: unknown): ItemCard | null {
+     note: typeof o.note === "string" ? o.note.trim().slice(0, 500) : "",
+     defaultPrice: toOptionalPrice(o.defaultPrice),
+     imageDataUrl,
++    url: normalizeItemUrl(o.url),
+     createdAt: typeof o.createdAt === "number" && Number.isFinite(o.createdAt) ? o.createdAt : now,
+     updatedAt: typeof o.updatedAt === "number" && Number.isFinite(o.updatedAt) ? o.updatedAt : now,
+   };
+diff --git a/src/domain/item.ts b/src/domain/item.ts
+index 29825df..e92da49 100644
+--- a/src/domain/item.ts
++++ b/src/domain/item.ts
+@@ -28,6 +28,8 @@ export interface ItemCard {
+   defaultPrice?: number;
+   /** Data URL comprimida guardada 100% local en IndexedDB. */
+   imageDataUrl?: string;
++  /** Enlace de acceso opcional (producto, tienda online, ficha, etc.). Solo http/https. */
++  url?: string;
+   createdAt: number;
+   updatedAt: number;
+ }
+@@ -40,6 +42,26 @@ export interface ItemCardDraft {
+   note: string;
+   defaultPrice?: number;
+   imageDataUrl?: string;
++  url?: string;
++}
++
++/**
++ * Normaliza un enlace escrito por el usuario. Agrega `https://` si falta el esquema
++ * y descarta cualquier cosa que no sea http/https (evita `javascript:` y similares).
++ */
++export function normalizeItemUrl(raw: unknown): string | undefined {
++  if (typeof raw !== "string") return undefined;
++  const text = raw.trim();
++  if (!text || /\s/.test(text)) return undefined;
++  const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(text) ? text : `https://${text}`;
++  try {
++    const u = new URL(withScheme);
++    if (u.protocol !== "http:" && u.protocol !== "https:") return undefined;
++    if (!u.hostname.includes(".") && u.hostname !== "localhost") return undefined;
++    return u.href.slice(0, 2000);
++  } catch {
++    return undefined;
++  }
+ }
+ 
+ /**
+diff --git a/src/features/items/ItemsFeature.tsx b/src/features/items/ItemsFeature.tsx
+index c3a0ae2..5d7bab3 100644
+--- a/src/features/items/ItemsFeature.tsx
++++ b/src/features/items/ItemsFeature.tsx
+@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+ import type { CSSProperties, PointerEvent as RPointerEvent } from "react";
+ import { COLORS, colorHex } from "../../domain/palette";
+ import type { PinColorId } from "../../domain/place";
+-import { UNCATEGORIZED_CATEGORY_ID } from "../../domain/item";
++import { normalizeItemUrl, UNCATEGORIZED_CATEGORY_ID } from "../../domain/item";
+ import type { ItemCard, ItemCategory } from "../../domain/item";
+ import { ITEM_CATEGORY_SUGGESTIONS } from "../map/config";
+ import { compressImageToDataUrl, formatPrice, parsePriceInput } from "../map/format";
+@@ -131,6 +131,18 @@ function ItemCardView({
+ 
+       {item.note && <p className="icard-k__note">{item.note}</p>}
+ 
++      {item.url && (
++        <a
++          className="icard-k__link"
++          href={item.url}
++          target="_blank"
++          rel="noopener noreferrer"
++          title={item.url}
++        >
++          Abrir enlace ↗
++        </a>
++      )}
++
+       {storeChips.length > 0 && (
+         <div className="icard-k__stores">
+           {storeChips.map((s) => (
+@@ -200,6 +212,7 @@ function ItemFormModal({
+     item?.defaultPrice !== undefined ? String(item.defaultPrice) : ""
+   );
+   const [note, setNote] = useState(item?.note ?? "");
++  const [url, setUrl] = useState(item?.url ?? "");
+   const [categoryId, setCategoryId] = useState(
+     item ? item.categoryId || UNCATEGORIZED_CATEGORY_ID : defaultCategoryId
+   );
+@@ -223,8 +236,10 @@ function ItemFormModal({
+     }
+   };
+ 
++  const urlInvalid = url.trim() !== "" && normalizeItemUrl(url) === undefined;
++
+   const save = async () => {
+-    if (!name.trim()) return;
++    if (!name.trim() || urlInvalid) return;
+     let finalCatId = categoryId;
+     if (creatingCat && newCatName.trim()) {
+       const createdCat = await mapActions.addCategory(newCatName.trim());
+@@ -238,6 +253,7 @@ function ItemFormModal({
+       note,
+       defaultPrice: parsePriceInput(price),
+       imageDataUrl,
++      url: normalizeItemUrl(url),
+     };
+ 
+     if (item) {
+@@ -377,6 +393,21 @@ function ItemFormModal({
+             </div>
+           </div>
+ 
++          <label className="imodal__field">
++            Enlace de acceso
++            <input
++              type="url"
++              inputMode="url"
++              maxLength={2000}
++              placeholder="https://... (opcional)"
++              value={url}
++              onChange={(e) => setUrl(e.target.value)}
++            />
++          </label>
++          {urlInvalid && (
++            <p className="imodal__warn">El enlace no es válido. Usá una dirección http o https.</p>
++          )}
++
+           <label className="imodal__field">
+             Nota
+             <textarea
+@@ -406,7 +437,7 @@ function ItemFormModal({
+             <button
+               type="button"
+               className="ibtn ibtn--main"
+-              disabled={!name.trim()}
++              disabled={!name.trim() || urlInvalid}
+               onClick={() => void save()}
+             >
+               {item ? "Guardar cambios" : "Crear ítem"}
+diff --git a/src/features/items/items.css b/src/features/items/items.css
+index 7001dd2..54abe2c 100644
+--- a/src/features/items/items.css
++++ b/src/features/items/items.css
+@@ -327,6 +327,22 @@
+   white-space: pre-wrap;
+   word-break: break-word;
+ }
++.icard-k__link {
++  align-self: flex-start;
++  border: 2px solid var(--navy);
++  background: var(--cyan);
++  color: var(--navy);
++  font-family: var(--body);
++  font-size: 0.74rem;
++  font-weight: bold;
++  text-decoration: none;
++  padding: 0.14rem 0.5rem;
++  cursor: pointer;
++  max-width: 100%;
++}
++.icard-k__link:hover {
++  background: var(--ice);
++}
+ .icard-k__stores {
+   display: flex;
+   flex-wrap: wrap;
+diff --git a/src/features/map/useMapStore.ts b/src/features/map/useMapStore.ts
+index 62516ba..b6a37bb 100644
+--- a/src/features/map/useMapStore.ts
++++ b/src/features/map/useMapStore.ts
+@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
+ import { COLORS } from "../../domain/palette";
+ import { createId } from "../../domain/place";
+ import type { PinColorId, Place, PlaceData, RouteStop, TravelMode } from "../../domain/place";
+-import { storeItemKey, UNCATEGORIZED_CATEGORY_ID } from "../../domain/item";
++import { normalizeItemUrl, storeItemKey, UNCATEGORIZED_CATEGORY_ID } from "../../domain/item";
+ import type {
+   ItemCard,
+   ItemCardDraft,
+@@ -633,6 +633,7 @@ export const mapActions = {
+       note: draft.note.trim(),
+       defaultPrice: draft.defaultPrice,
+       imageDataUrl: draft.imageDataUrl,
++      url: normalizeItemUrl(draft.url),
+       createdAt: now,
+       updatedAt: now,
+     };
+@@ -674,6 +675,7 @@ export const mapActions = {
+       note: draft.note.trim(),
+       defaultPrice: draft.defaultPrice,
+       imageDataUrl: draft.imageDataUrl,
++      url: normalizeItemUrl(draft.url),
+       updatedAt: Date.now(),
+     };
+ 

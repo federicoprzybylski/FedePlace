@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as RPointerEvent } from "react";
 import { COLORS, colorHex } from "../../domain/palette";
 import type { PinColorId } from "../../domain/place";
-import { UNCATEGORIZED_CATEGORY_ID } from "../../domain/item";
+import { normalizeItemUrl, UNCATEGORIZED_CATEGORY_ID } from "../../domain/item";
 import type { ItemCard, ItemCategory } from "../../domain/item";
 import { ITEM_CATEGORY_SUGGESTIONS } from "../map/config";
 import { compressImageToDataUrl, formatPrice, parsePriceInput } from "../map/format";
@@ -131,6 +131,18 @@ function ItemCardView({
 
       {item.note && <p className="icard-k__note">{item.note}</p>}
 
+      {item.url && (
+        <a
+          className="icard-k__link"
+          href={item.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={item.url}
+        >
+          Abrir enlace ↗
+        </a>
+      )}
+
       {storeChips.length > 0 && (
         <div className="icard-k__stores">
           {storeChips.map((s) => (
@@ -200,6 +212,7 @@ function ItemFormModal({
     item?.defaultPrice !== undefined ? String(item.defaultPrice) : ""
   );
   const [note, setNote] = useState(item?.note ?? "");
+  const [url, setUrl] = useState(item?.url ?? "");
   const [categoryId, setCategoryId] = useState(
     item ? item.categoryId || UNCATEGORIZED_CATEGORY_ID : defaultCategoryId
   );
@@ -223,8 +236,10 @@ function ItemFormModal({
     }
   };
 
+  const urlInvalid = url.trim() !== "" && normalizeItemUrl(url) === undefined;
+
   const save = async () => {
-    if (!name.trim()) return;
+    if (!name.trim() || urlInvalid) return;
     let finalCatId = categoryId;
     if (creatingCat && newCatName.trim()) {
       const createdCat = await mapActions.addCategory(newCatName.trim());
@@ -238,6 +253,7 @@ function ItemFormModal({
       note,
       defaultPrice: parsePriceInput(price),
       imageDataUrl,
+      url: normalizeItemUrl(url),
     };
 
     if (item) {
@@ -378,6 +394,21 @@ function ItemFormModal({
           </div>
 
           <label className="imodal__field">
+            Enlace de acceso
+            <input
+              type="url"
+              inputMode="url"
+              maxLength={2000}
+              placeholder="https://... (opcional)"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+            />
+          </label>
+          {urlInvalid && (
+            <p className="imodal__warn">El enlace no es válido. Usá una dirección http o https.</p>
+          )}
+
+          <label className="imodal__field">
             Nota
             <textarea
               rows={3}
@@ -406,7 +437,7 @@ function ItemFormModal({
             <button
               type="button"
               className="ibtn ibtn--main"
-              disabled={!name.trim()}
+              disabled={!name.trim() || urlInvalid}
               onClick={() => void save()}
             >
               {item ? "Guardar cambios" : "Crear ítem"}

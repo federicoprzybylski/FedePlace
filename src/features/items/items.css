@@ -327,6 +327,22 @@
   white-space: pre-wrap;
   word-break: break-word;
 }
+.icard-k__link {
+  align-self: flex-start;
+  border: 2px solid var(--navy);
+  background: var(--cyan);
+  color: var(--navy);
+  font-family: var(--body);
+  font-size: 0.74rem;
+  font-weight: bold;
+  text-decoration: none;
+  padding: 0.14rem 0.5rem;
+  cursor: pointer;
+  max-width: 100%;
+}
+.icard-k__link:hover {
+  background: var(--ice);
+}
 .icard-k__stores {
   display: flex;
   flex-wrap: wrap;

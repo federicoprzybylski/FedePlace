@@ -1,7 +1,7 @@
 import { COLORS } from "../../domain/palette";
 import { createId } from "../../domain/place";
 import type { PinColorId } from "../../domain/place";
-import { storeItemKey, UNCATEGORIZED_CATEGORY_ID } from "../../domain/item";
+import { normalizeItemUrl, storeItemKey, UNCATEGORIZED_CATEGORY_ID } from "../../domain/item";
 import type { ItemCard, ItemCategory, StoreItemLink } from "../../domain/item";
 import {
   dbDelete,
@@ -74,6 +74,7 @@ export function sanitizeItem(raw: unknown): ItemCard | null {
     note: typeof o.note === "string" ? o.note.trim().slice(0, 500) : "",
     defaultPrice: toOptionalPrice(o.defaultPrice),
     imageDataUrl,
+    url: normalizeItemUrl(o.url),
     createdAt: typeof o.createdAt === "number" && Number.isFinite(o.createdAt) ? o.createdAt : now,
     updatedAt: typeof o.updatedAt === "number" && Number.isFinite(o.updatedAt) ? o.updatedAt : now,
   };
