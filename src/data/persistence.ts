@@ -13,6 +13,11 @@ import { invoke } from "@tauri-apps/api/core";
  */
 
 const META_KEY = "fp:savedAt";
+// Solo se respaldan los datos de la app. Nunca la sesión de Firebase ("firebase:...")
+// ni el estado de sincronización ("fp:..."), ni las bases internas de otras librerías.
+const APP_DB_PREFIX = "fedeplace";
+const isAppKey = (k: string) => !k.startsWith("fp:") && !k.startsWith("firebase:");
+const isAppDb = (name: string | undefined): name is string => !!name && name.startsWith(APP_DB_PREFIX);
 const DEBOUNCE_MS = 700;
 
 interface IndexDump { name: string; keyPath: string | string[]; unique: boolean; multiEntry: boolean }
@@ -24,7 +29,7 @@ interface StoreDump {
   rows: { key?: IDBValidKey; value: unknown }[];
 }
 interface DbDump { name: string; version: number; stores: StoreDump[] }
-interface Snapshot { v: 1; savedAt: number; local: Record<string, string>; idb: DbDump[] }
+export interface Snapshot { v: 1; savedAt: number; local: Record<string, string>; idb: DbDump[] }
 
 const isTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -32,8 +37,18 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 // Referencias originales: las escrituras propias no deben contar como cambios.
 const rawSet = Storage.prototype.setItem;
 const rawGet = Storage.prototype.getItem;
+const rawRemove = Storage.prototype.removeItem;
 
-let ready = false; // se activa recién cuando terminó el arranque
+let ready = false; // se activa recién cuando terminó el arranque (solo app de escritorio)
+let watching = false;
+let muted = false; // durante una restauración no se cuentan cambios
+const listeners = new Set<() => void>();
+
+/** Avisa cada vez que cambian los datos locales (lo usa la sincronización con la nube). */
+export function onLocalChange(cb: () => void): () => void {
+  listeners.add(cb);
+  return () => void listeners.delete(cb);
+}
 let dirty = false;
 let timer: number | undefined;
 let writing = false;
@@ -48,21 +63,25 @@ function notify(text: string) {
 }
 
 function markDirty() {
+  if (!watching || muted) return;
+  listeners.forEach((cb) => cb());
   if (!ready) return;
   dirty = true;
   if (timer === undefined) timer = window.setTimeout(() => void flush(), DEBOUNCE_MS);
 }
 
 function watchChanges() {
+  if (watching) return;
+  watching = true;
   const P = Storage.prototype;
   const { removeItem, clear } = P;
   P.setItem = function (this: Storage, k: string, v: string) {
     rawSet.call(this, k, v);
-    if (this === localStorage && k !== META_KEY) markDirty();
+    if (this === localStorage && isAppKey(k)) markDirty();
   };
   P.removeItem = function (this: Storage, k: string) {
     removeItem.call(this, k);
-    if (this === localStorage && k !== META_KEY) markDirty();
+    if (this === localStorage && isAppKey(k)) markDirty();
   };
   P.clear = function (this: Storage) {
     clear.call(this);
@@ -104,7 +123,7 @@ function openExisting(name: string): Promise<IDBDatabase> {
 async function dumpIdb(): Promise<DbDump[]> {
   const dumps: DbDump[] = [];
   for (const info of await indexedDB.databases()) {
-    if (!info.name) continue;
+    if (!isAppDb(info.name)) continue;
     const db = await openExisting(info.name);
     try {
       const names = Array.from(db.objectStoreNames);
@@ -139,7 +158,7 @@ async function dumpIdb(): Promise<DbDump[]> {
 
 async function deleteAllDbs() {
   for (const info of await indexedDB.databases()) {
-    if (!info.name) continue;
+    if (!isAppDb(info.name)) continue;
     await new Promise<void>((resolve, reject) => {
       const req = indexedDB.deleteDatabase(info.name!);
       req.onsuccess = () => resolve();
@@ -183,16 +202,16 @@ async function restoreDb(dump: DbDump) {
 
 /* ---------- Instantánea completa ---------- */
 
-async function takeSnapshot(): Promise<Snapshot> {
+export async function takeSnapshot(): Promise<Snapshot> {
   const local: Record<string, string> = {};
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i)!;
-    if (k !== META_KEY) local[k] = localStorage.getItem(k) ?? "";
+    if (isAppKey(k)) local[k] = localStorage.getItem(k) ?? "";
   }
   return { v: 1, savedAt: Date.now(), local, idb: await dumpIdb() };
 }
 
-const hasData = (s: Snapshot) =>
+export const hasData = (s: Snapshot) =>
   Object.keys(s.local).length > 0 || s.idb.some((d) => d.stores.some((st) => st.rows.length > 0));
 
 const financeEntryCount = (s: Snapshot) =>
@@ -202,12 +221,28 @@ const financeEntryCount = (s: Snapshot) =>
     .filter((store) => store.name === "journalEntries")
     .reduce((total, store) => total + store.rows.length, 0);
 
-async function restore(s: Snapshot) {
-  localStorage.clear();
-  for (const [k, v] of Object.entries(s.local)) rawSet.call(localStorage, k, v);
-  await deleteAllDbs();
-  for (const dump of s.idb) await restoreDb(dump);
-  rawSet.call(localStorage, META_KEY, String(s.savedAt));
+/** Reemplaza los datos de la app por los de la instantánea (no toca la sesión ni el estado de sync). */
+export async function restore(s: Snapshot) {
+  muted = true;
+  try {
+    const keys: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i)!);
+    for (const k of keys) if (isAppKey(k)) rawRemove.call(localStorage, k);
+    for (const [k, v] of Object.entries(s.local)) rawSet.call(localStorage, k, v);
+    await deleteAllDbs();
+    for (const dump of s.idb) await restoreDb(dump);
+    rawSet.call(localStorage, META_KEY, String(s.savedAt));
+  } finally {
+    muted = false;
+  }
+}
+
+/** Fuerza ahora mismo el respaldo en archivo (app de escritorio). */
+export async function flushNow(): Promise<void> {
+  if (!isTauri() || !ready) return;
+  dirty = true;
+  if (timer !== undefined) window.clearTimeout(timer);
+  await flush();
 }
 
 async function flush() {
@@ -246,8 +281,8 @@ async function checkStorage(): Promise<string | null> {
 }
 
 export async function initPersistence(): Promise<void> {
+  watchChanges(); // también en el navegador: la sincronización necesita saber cuándo hay cambios
   if (!isTauri()) return;
-  watchChanges();
   try {
     const problem = await checkStorage();
     if (problem) {

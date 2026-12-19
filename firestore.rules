@@ -1,0 +1,17 @@
+rules_version = '2';
+
+service cloud.firestore {
+
+  match /databases/{database}/documents {
+
+    // Permite acceso completo solo al dueño de los datos en todas sus subcolecciones
+
+    match /users/{userId}/{document=**} {
+
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+
+    }
+
+  }
+
+}

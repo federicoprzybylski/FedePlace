@@ -1,0 +1,40 @@
+/* Botón "Guardar datos" y diálogos de la nube (junto a los atajos, abajo a la derecha) */
+.sync { display: flex; align-items: center; gap: 0.7rem; }
+.sync__note { font-size: 0.9rem; font-style: italic; color: var(--sky); }
+.sync__btn {
+  padding: 0.25rem 1.2rem; border: 0; background: var(--cyan); color: var(--navy);
+  font-family: inherit; font-size: 1.05rem; font-style: italic;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 0.6rem) 100%, 0 100%);
+  transition: background 0.15s, transform 0.2s var(--ease-pop);
+}
+.sync__btn:hover:not(:disabled) { background: var(--white); transform: translateX(3px); }
+.sync__btn:disabled { opacity: 0.5; }
+.sync__btn--ghost { background: var(--blue); color: var(--white); }
+.sync__btn--warn { background: var(--hot); color: var(--white); }
+.sync__status {
+  display: flex; align-items: center; gap: 0.4rem; max-width: 16rem; padding: 0; border: 0; background: none;
+  color: var(--sky); font-family: var(--body); font-size: 0.85rem; letter-spacing: 0.04em; text-align: left;
+}
+.sync__status:hover { color: var(--white); }
+.sync__status.is-dirty { color: var(--cyan); }
+.sync__status.is-error { color: var(--hot-soft); }
+.sync__status i { flex: none; width: 0.55rem; height: 0.55rem; background: var(--cyan); animation: sync-pulse 1.2s ease-in-out infinite; }
+@keyframes sync-pulse { 50% { opacity: 0.25; transform: scale(1.5); } }
+
+.sync__veil { position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center; padding: 1rem; background: rgba(2, 6, 24, 0.8); }
+.sync__dialog {
+  width: min(32rem, 100%); padding: 1.2rem 1.4rem; background: var(--navy); color: var(--white);
+  border-top: 4px solid var(--cyan); box-shadow: 8px 8px 0 var(--blue); animation: p3-in 0.4s var(--ease-pop) both;
+}
+.sync__dialog h2 { margin: 0 0 0.6rem; font-size: 1.7rem; font-weight: 400; font-style: italic; }
+.sync__dialog p { margin: 0 0 0.9rem; font-family: var(--body); font-size: 0.95rem; line-height: 1.4; }
+.sync__dialog form { display: flex; flex-direction: column; gap: 0.6rem; }
+.sync__dialog input {
+  padding: 0.55rem 0.8rem; border: 0; border-bottom: 3px solid var(--cyan); background: var(--ice); color: var(--navy);
+  font-family: var(--body); font-size: 1rem; user-select: text;
+}
+.sync__row { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.4rem; }
+.sync__error { color: var(--hot-soft); }
+.sync__hint { margin: 0.8rem 0 0 !important; color: var(--sky); font-size: 0.82rem !important; }
+
+@media (prefers-reduced-motion: reduce) { .sync__status i, .sync__dialog { animation: none; } }

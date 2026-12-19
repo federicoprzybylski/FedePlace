@@ -10,6 +10,7 @@ import { CalendarFeature } from "../features/calendar";
 import { ItemsFeature } from "../features/items";
 import { PendingFeature } from "../features/pending";
 import { WardrobeFeature } from "../features/wardrobe";
+import { SyncChip } from "../features/sync";
 import "./App.css";
 import "./theme.css";
 
@@ -150,9 +151,12 @@ export default function App() {
         />
         {leaving !== null && <div key={`wipe-${active}`} className={`wipe from-${side}`} />}
       </main>
-      <p className="keys" aria-hidden="true">
-        Q / E para cambiar &nbsp; 1-9 para saltar
-      </p>
+      <div className="hud">
+        <SyncChip />
+        <p className="keys" aria-hidden="true">
+          Q / E para cambiar &nbsp; 1-9 para saltar
+        </p>
+      </div>
       <BottomNav active={active} onSelect={(i) => go(i)} />
     </div>
   );

@@ -83,6 +83,11 @@ button:not(:disabled):active { filter: brightness(0.82); }
 .ideas__item { transition: transform 0.2s var(--ease-pop), background 0.15s, color 0.15s; }
 .ideas__item:hover:not(.is-on) { transform: translateX(10px); background: var(--white); color: var(--navy); }
 
+/* ---------- Barra de estado abajo a la derecha: nube + atajos ---------- */
+.hud { position: absolute; right: 2rem; bottom: 6.2rem; z-index: 20; display: flex; align-items: center; gap: 1.2rem; }
+.hud .keys { position: static; }
+@media (max-width: 900px) { .hud { right: 1rem; } }
+
 /* ---------- Aviso de problemas con los datos (src/data/persistence.ts) ---------- */
 .p3-alert {
   position: fixed; inset: 0 0 auto 0; z-index: 9999; padding: 0.7rem 1.4rem; cursor: pointer;
