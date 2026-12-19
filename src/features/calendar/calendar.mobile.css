@@ -1,0 +1,91 @@
+/* Calendario de celular (CalendarMobile.tsx). Clases con prefijo cm-: no toca al calendario de PC. */
+.cm {
+  position: absolute; inset: 0; display: flex; flex-direction: column; gap: 0.5rem;
+  padding: 0.7rem 0.7rem 3.6rem; /* abajo: lugar para el botón "Guardar datos" flotante */
+  overflow: hidden;
+}
+
+/* ---------- Cabecera ---------- */
+.cm__head { display: flex; flex-direction: column; gap: 0.4rem; }
+.cm__title {
+  margin: 0; font-size: clamp(1.9rem, 9vw, 2.6rem); font-weight: 400; font-style: italic; line-height: 1;
+  white-space: nowrap; text-shadow: 3px 3px 0 var(--blue); transform: skewX(-8deg); transform-origin: left;
+}
+.cm__nav { display: flex; gap: 0.4rem; }
+.cm__tbtn {
+  min-height: 2.5rem; padding: 0 1.1rem; border: 0; background: var(--navy); color: var(--sky);
+  font-family: inherit; font-size: 1.05rem; font-style: italic; transform: skewX(-12deg); cursor: pointer;
+}
+.cm__tbtn:active { background: var(--cyan); color: var(--navy); }
+.cm__nav .cm__tbtn:nth-child(2) { flex: 1; background: var(--white); color: var(--navy); }
+
+/* ---------- Grilla del mes ---------- */
+.cm__dow, .cm__grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.cm__dow span {
+  padding: 0.05rem 0; background: var(--sky); color: var(--navy); font-size: 0.8rem; font-style: italic; text-align: center;
+}
+.cm__grid { grid-auto-rows: clamp(2.6rem, 7.2dvh, 3.5rem); flex: 0 0 auto; }
+.cm__day {
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; min-width: 0;
+  padding: 0.2rem 0.3rem; overflow: hidden; color: var(--white); font-family: inherit;
+  background: rgba(2, 6, 24, 0.6); border: 2px solid rgba(127, 160, 255, 0.18); cursor: pointer;
+}
+.cm__num { font-size: 1.05rem; font-style: italic; line-height: 1; transform: skewX(-12deg); }
+.cm__day.is-out { opacity: 0.4; }
+.cm__day.is-today { border-color: var(--cyan); background: rgba(13, 52, 196, 0.35); }
+.cm__day.is-today .cm__num { background: var(--cyan); color: var(--navy); padding: 0 0.25rem; }
+.cm__day.is-sel { box-shadow: 0 0 0 2px var(--cyan), 3px 3px 0 var(--blue); background: rgba(63, 240, 255, 0.16); opacity: 1; }
+.cm__dots { display: flex; align-items: center; gap: 3px; min-height: 0.55rem; }
+.cm__dots i {
+  display: block; width: 0.5rem; height: 0.5rem; background: var(--c); box-shadow: 0 0 0 1px rgba(244, 251, 255, 0.8);
+  transform: skewX(-12deg);
+}
+.cm__dots b { font-family: var(--body); font-size: 0.62rem; font-weight: 700; color: var(--cyan); line-height: 1; }
+
+/* ---------- Lista del día ---------- */
+.cm__agenda {
+  flex: 1; display: flex; flex-direction: column; min-height: 7rem;
+  background: rgba(2, 6, 24, 0.6); border-top: 4px solid var(--cyan);
+}
+.cm__ahead, .cm__shead {
+  display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.3rem 0.5rem 0.3rem 0.8rem;
+  background: var(--cyan); color: var(--navy);
+}
+.cm__ahead h2, .cm__shead h2 { margin: 0; font-size: 1.25rem; font-weight: 400; font-style: italic; text-transform: capitalize; }
+.cm__add { min-height: 2.3rem; padding: 0 0.9rem; border: 0; background: var(--navy); color: var(--white); font-family: inherit; font-size: 1rem; font-style: italic; }
+.cm__list {
+  flex: 1; display: flex; flex-direction: column; gap: 8px; min-height: 0; margin: 0; padding: 0.6rem; list-style: none; overflow-y: auto;
+  scrollbar-width: thin; scrollbar-color: var(--cyan) transparent;
+}
+.cm__empty { font-family: var(--body); font-size: 0.9rem; color: var(--sky); }
+
+.cm__card {
+  flex-shrink: 0; display: flex; flex-direction: column; gap: 0.4rem; padding: 0.5rem 0.7rem 0.5rem 1.1rem; color: var(--navy);
+  background: linear-gradient(90deg, var(--c) 0 8px, var(--white) 8px);
+}
+.cm__card--done .cm__cardmain strong { text-decoration: line-through; opacity: 0.6; }
+.cm__cardmain { display: flex; flex-direction: column; min-width: 0; }
+.cm__cardmain strong { font-size: 1.15rem; font-weight: 400; font-style: italic; line-height: 1.1; overflow-wrap: anywhere; }
+.cm__cardmain span { font-family: var(--body); font-size: 0.75rem; opacity: 0.7; }
+.cm__actions { display: flex; gap: 0.4rem; }
+.cm__btn {
+  position: relative; display: grid; place-items: center; flex: 1; min-height: 2.5rem; padding: 0 0.8rem; border: 0;
+  background: var(--navy); color: var(--sky); font-family: inherit; font-size: 1rem; font-style: italic; overflow: hidden;
+}
+.cm__btn--x { background: transparent; color: var(--navy); box-shadow: inset 0 0 0 2px var(--navy); }
+/* El selector de fecha del teléfono va encima del botón "Mover", invisible */
+.cm__btn input[type="date"] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; }
+
+/* ---------- Hoja "Agregar tarjeta" ---------- */
+.cm__veil { position: fixed; inset: 0; z-index: 40; background: rgba(2, 6, 24, 0.8); }
+.cm__sheet {
+  position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; max-height: 72dvh;
+  background: var(--navy); border-top: 4px solid var(--cyan); padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.cm__sheet .cm__shead .cm__tbtn { background: var(--navy); color: var(--white); }
+.cm__pick {
+  display: flex; flex-direction: column; width: 100%; padding: 0.6rem 0.8rem 0.6rem 1.1rem; border: 0; text-align: left; color: var(--navy);
+  font-family: inherit; background: linear-gradient(90deg, var(--c) 0 8px, var(--white) 8px);
+}
+.cm__pick strong { font-size: 1.15rem; font-weight: 400; font-style: italic; line-height: 1.1; overflow-wrap: anywhere; }
+.cm__pick span { font-family: var(--body); font-size: 0.75rem; opacity: 0.7; }

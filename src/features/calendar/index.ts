@@ -1,1 +1,1 @@
-export { default as CalendarFeature } from "./CalendarFeature";
+export { default as CalendarFeature } from "./CalendarRoot";
