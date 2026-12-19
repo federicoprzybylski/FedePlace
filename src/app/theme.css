@@ -27,7 +27,7 @@ button:disabled { cursor: not-allowed; }
 button:not(:disabled):active { filter: brightness(0.82); }
 
 /* ---------- Títulos de pestaña: placa blanca con sombra azul ---------- */
-.fin__title, .ideas__heading, .iboard__title, .board__title, .pending__title, .cal__title {
+.fin__title, .ideas__heading, .iboard__title, .board__title, .pending__title, .cal__title, .gym__title {
   position: relative; isolation: isolate; flex: 0 1 auto; align-self: flex-start; justify-self: start;
   margin: 0 auto 0 0; padding: 0.08em 1.5em 0.08em 0.55em; width: fit-content;
   font-size: clamp(1.8rem, 3.6vw, 3rem); font-weight: 400; font-style: italic; line-height: 1.15;
@@ -35,14 +35,14 @@ button:not(:disabled):active { filter: brightness(0.82); }
   animation: p3-plate 0.6s var(--ease-pop) both;
 }
 .fin__title::before, .ideas__heading::before, .iboard__title::before, .board__title::before,
-.pending__title::before, .cal__title::before,
+.pending__title::before, .cal__title::before, .gym__title::before,
 .fin__title::after, .ideas__heading::after, .iboard__title::after, .board__title::after,
-.pending__title::after, .cal__title::after {
+.pending__title::after, .cal__title::after, .gym__title::after {
   content: ""; position: absolute; inset: 0; z-index: -1; background: var(--white);
   clip-path: polygon(0 0, 100% 0, calc(100% - 0.7em) 100%, 0 100%);
 }
 .fin__title::after, .ideas__heading::after, .iboard__title::after, .board__title::after,
-.pending__title::after, .cal__title::after {
+.pending__title::after, .cal__title::after, .gym__title::after {
   z-index: -2; background: var(--blue); translate: 6px 6px; /* sombra desplazada */
 }
 @keyframes p3-plate { from { transform: translateX(-50px) skewX(14deg); opacity: 0; } }
@@ -96,7 +96,7 @@ button:not(:disabled):active { filter: brightness(0.82); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fin__title, .ideas__heading, .iboard__title, .board__title, .pending__title, .cal__title,
+  .fin__title, .ideas__heading, .iboard__title, .board__title, .pending__title, .cal__title, .gym__title,
   .panel--full > .panel__ghost, .cols > *, .icols > *, .fin-hero-row > *, .fin-kpis > *,
   .fin-dashboard-grid > *, .ideas__pad, .ideas__side, .wardrobe__folder,
   .day.is-today, .wardrobe__link, .wardrobe__dot { animation: none !important; }

@@ -10,6 +10,7 @@ import { CalendarFeature } from "../features/calendar";
 import { ItemsFeature } from "../features/items";
 import { PendingFeature } from "../features/pending";
 import { WardrobeFeature } from "../features/wardrobe";
+import { GymFeature } from "../features/gym";
 import { SyncChip } from "../features/sync";
 import "./App.css";
 import "./theme.css";
@@ -38,6 +39,7 @@ function Panel({
     tab.id === "calendario" ||
     tab.id === "pendientes" ||
     tab.id === "ropa" ||
+    tab.id === "gimnasio" ||
     tab.id === "items"
   ) {
     return (
@@ -63,6 +65,7 @@ function Panel({
         {tab.id === "calendario" && <CalendarFeature />}
         {tab.id === "pendientes" && <PendingFeature />}
         {tab.id === "ropa" && <WardrobeFeature />}
+        {tab.id === "gimnasio" && <GymFeature />}
       </section>
     );
   }
@@ -120,7 +123,7 @@ export default function App() {
       const k = e.key.toLowerCase();
       if (k === "arrowright" || k === "e") step(1);
       else if (k === "arrowleft" || k === "q") step(-1);
-      else if (/^[1-9]$/.test(k)) go(Number(k) - 1);
+      else if (/^[0-9]$/.test(k)) go(k === "0" ? 9 : Number(k) - 1);
     };
     window.addEventListener("keydown", onKey);
     return () => {
@@ -155,7 +158,7 @@ export default function App() {
       <div className="hud">
         <SyncChip />
         <p className="keys" aria-hidden="true">
-          Q / E para cambiar &nbsp; 1-9 para saltar
+          Q / E para cambiar &nbsp; 1-0 para saltar
         </p>
       </div>
       <BottomNav active={active} onSelect={(i) => go(i)} />

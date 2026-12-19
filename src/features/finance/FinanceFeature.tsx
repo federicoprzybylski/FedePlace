@@ -28,6 +28,7 @@ import {
   getLatestFxMicros,
   useFinanceStore,
 } from "./useFinanceStore";
+import { useRowsLimit } from "./useRowsLimit";
 import { NetWorthHistoryChart, RiskAllocationChart } from "./components/FinanceCharts";
 import "./finance.css";
 
@@ -41,6 +42,7 @@ interface Props {
 
 export default function FinanceFeature(_props: Props = {}) {
   const st = useFinanceStore();
+  const movementsRef = useRowsLimit<HTMLUListElement>(5, st.entries.length);
   const [moneyAction, setMoneyAction] = useState<MoneyAction>("ingreso");
   const [liquidAmount, setLiquidAmount] = useState("");
   const [liquidCurrency, setLiquidCurrency] = useState<CurrencyCode>("ARS");
@@ -686,8 +688,8 @@ export default function FinanceFeature(_props: Props = {}) {
           {st.entries.length === 0 ? (
             <p className="fin-muted">Todavía no cargaste movimientos.</p>
           ) : (
-            <ul className="fin-list">
-              {st.entries.slice(0, 25).map((entry) => {
+            <ul className="fin-list fin-list--scroll" ref={movementsRef}>
+              {st.entries.slice(0, 100).map((entry) => {
                 const line = st.lines.find((item) => item.entryId === entry.id);
                 const entity = st.entities.find((item) => item.id === entry.entityId);
                 const linkedTrade = st.trades.find(

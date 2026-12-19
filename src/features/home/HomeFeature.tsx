@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties } from "react";
+import type { CSSProperties, FormEvent } from "react";
 import { colorHex } from "../../domain/card";
 import type { BoardId } from "../../domain/card";
 import { buildNotifications, moonPhase } from "../../domain/home";
 import type { NotificationKind } from "../../domain/home";
 import { formatElapsed, latestCompletion, parseLocalKey } from "../../domain/pending";
 import { formatMoney } from "../../domain/finance/money";
+import { currentWeight, isValidWeight, MAX_KG, MIN_KG, recordWeight, weightChange } from "../../domain/bodyWeight";
+import { formatNumber, parseDecimal } from "../../domain/number";
 import { cardRepository } from "../../data/repositories/cardRepository";
 import { pendingRepository } from "../../data/repositories/pendingRepository";
+import { bodyWeightRepository } from "../../data/repositories/bodyWeightRepository";
 import { useNetWorth } from "../finance/useNetWorth";
 import "./home.css";
 
@@ -67,6 +70,9 @@ export default function HomeFeature({
     ...cardRepository.load("backlog").map((card) => ({ board: "backlog" as const, card })),
   ]);
   const [activities] = useState(() => pendingRepository.load());
+  const [weights, setWeights] = useState(() => bodyWeightRepository.load());
+  const [kgText, setKgText] = useState("");
+  const [kgError, setKgError] = useState("");
   const worth = useNetWorth();
   const shown = useCountUp(worth.ready ? worth.arsMinor : 0);
   const rowRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -103,6 +109,19 @@ export default function HomeFeature({
     return () => window.removeEventListener("keydown", onKey);
   }, [exiting, notifications.length]);
 
+  const saveWeight = (e: FormEvent) => {
+    e.preventDefault();
+    const kg = parseDecimal(kgText);
+    if (kg === null || !isValidWeight(kg)) return void setKgError(`Ingresá un peso entre ${MIN_KG} y ${MAX_KG} kg.`);
+    const next = recordWeight(weights, kg);
+    if (!bodyWeightRepository.save(next)) return void setKgError("No se pudo guardar el peso.");
+    setWeights(next);
+    setKgText("");
+    setKgError("");
+  };
+  const weightNow = currentWeight(weights);
+  const weightDelta = weightChange(weights);
+
   const hour = now.getHours();
   const greeting = hour < 6 ? "Buenas noches" : hour < 13 ? "Buen día" : hour < 20 ? "Buenas tardes" : "Buenas noches";
   const moon = moonPhase(now);
@@ -113,7 +132,7 @@ export default function HomeFeature({
 
   return (
     <div className="home">
-      <div className="home__col">
+      <div className="home__col home__col--left">
         <section className="home__date home__in" style={{ "--d": "0.1s" } as CSSProperties}>
           <p className="home__greet">{greeting}</p>
           <div className="home__daybox">
@@ -142,6 +161,39 @@ export default function HomeFeature({
             {worth.ready ? formatMoney(Math.round(shown), "ARS") : "…"}
           </strong>
           <span className="home__worth-usd">{worth.ready ? formatMoney(worth.usdMinor, "USD") : ""}</span>
+        </section>
+
+        <section className="home__weight home__in" style={{ "--d": "0.4s" } as CSSProperties}>
+          <span className="home__weight-label">Peso actual</span>
+          <strong className="home__weight-value" key={weightNow?.kg}>
+            {weightNow ? `${formatNumber(weightNow.kg)} kg` : "— kg"}
+          </strong>
+          <span className="home__weight-sub">
+            {weightNow
+              ? `${parseLocalKey(weightNow.date).toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit" })}${
+                  weightDelta === null || weightDelta === 0
+                    ? ""
+                    : ` · ${weightDelta > 0 ? "+" : "−"}${formatNumber(Math.abs(weightDelta))} kg`
+                }`
+              : "Todavía sin registrar"}
+          </span>
+          <form className="home__weight-form" onSubmit={saveWeight}>
+            <input
+              inputMode="decimal"
+              aria-label="Peso actual en kilos"
+              placeholder="Ej: 82,5"
+              value={kgText}
+              onChange={(e) => setKgText(e.target.value)}
+            />
+            <button type="submit" disabled={kgText.trim() === ""}>
+              Guardar
+            </button>
+          </form>
+          {kgError && (
+            <span className="home__weight-error" role="alert">
+              {kgError}
+            </span>
+          )}
         </section>
       </div>
 

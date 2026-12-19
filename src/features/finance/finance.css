@@ -488,6 +488,13 @@
   font-size: 0.72rem;
 }
 
+/* La lista de movimientos muestra 5 filas y el resto con scroll (ver useRowsLimit.ts) */
+.fin-list--scroll {
+  overflow-y: auto;
+  padding-right: 0.5rem;
+  scrollbar-gutter: stable;
+}
+
 .fin-movement-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;

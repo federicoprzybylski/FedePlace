@@ -105,3 +105,28 @@
 @media (prefers-reduced-motion: reduce) {
   .home *, .home *::before, .home *::after { animation: none !important; transition: none !important; }
 }
+
+/* Peso actual */
+.home__col--left { overflow-x: hidden; overflow-y: auto; }
+.home__weight {
+  display: flex; flex-direction: column; padding: 0.7rem 1.2rem 0.9rem; flex: none;
+  background: rgba(2, 6, 24, 0.78); border-top: 4px solid var(--sky);
+}
+.home__weight-label { color: var(--sky); font-size: 1.1rem; font-style: italic; letter-spacing: 0.06em; text-transform: uppercase; }
+.home__weight-value {
+  font-size: clamp(1.8rem, 3vw, 2.6rem); font-weight: 400; font-style: italic; line-height: 1.1;
+  text-shadow: 4px 4px 0 var(--blue); animation: home-slam 0.5s var(--ease-pop) both;
+}
+.home__weight-sub { min-height: 1.2em; margin-bottom: 0.4rem; font-size: 0.95rem; font-style: italic; color: var(--cyan); }
+.home__weight-form { display: flex; gap: 0.6rem; }
+.home__weight-form input {
+  flex: 1; min-width: 0; padding: 0.35rem 0.6rem; border: 0; border-bottom: 3px solid var(--cyan); background: var(--ice); color: var(--navy);
+  font-family: var(--body); font-size: 1rem; user-select: text;
+}
+.home__weight-form button {
+  padding: 0.3rem 1.1rem; border: 0; background: var(--cyan); color: var(--navy); font-family: inherit; font-size: 1.05rem; font-style: italic;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 0.6rem) 100%, 0 100%);
+}
+.home__weight-form button:hover:not(:disabled) { background: var(--white); }
+.home__weight-form button:disabled { opacity: 0.4; }
+.home__weight-error { margin-top: 0.4rem; font-family: var(--body); font-size: 0.85rem; color: var(--hot-soft); }

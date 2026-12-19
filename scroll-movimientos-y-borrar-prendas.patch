@@ -1,0 +1,151 @@
+diff --git a/src/features/finance/FinanceFeature.tsx b/src/features/finance/FinanceFeature.tsx
+index 4ea85ad..f2ef93c 100644
+--- a/src/features/finance/FinanceFeature.tsx
++++ b/src/features/finance/FinanceFeature.tsx
+@@ -28,6 +28,7 @@ import {
+   getLatestFxMicros,
+   useFinanceStore,
+ } from "./useFinanceStore";
++import { useRowsLimit } from "./useRowsLimit";
+ import { NetWorthHistoryChart, RiskAllocationChart } from "./components/FinanceCharts";
+ import "./finance.css";
+ 
+@@ -41,6 +42,7 @@ interface Props {
+ 
+ export default function FinanceFeature(_props: Props = {}) {
+   const st = useFinanceStore();
++  const movementsRef = useRowsLimit<HTMLUListElement>(5, st.entries.length);
+   const [moneyAction, setMoneyAction] = useState<MoneyAction>("ingreso");
+   const [liquidAmount, setLiquidAmount] = useState("");
+   const [liquidCurrency, setLiquidCurrency] = useState<CurrencyCode>("ARS");
+@@ -686,8 +688,8 @@ export default function FinanceFeature(_props: Props = {}) {
+           {st.entries.length === 0 ? (
+             <p className="fin-muted">Todavía no cargaste movimientos.</p>
+           ) : (
+-            <ul className="fin-list">
+-              {st.entries.slice(0, 25).map((entry) => {
++            <ul className="fin-list fin-list--scroll" ref={movementsRef}>
++              {st.entries.slice(0, 100).map((entry) => {
+                 const line = st.lines.find((item) => item.entryId === entry.id);
+                 const entity = st.entities.find((item) => item.id === entry.entityId);
+                 const linkedTrade = st.trades.find(
+diff --git a/src/features/finance/finance.css b/src/features/finance/finance.css
+index 2f8a802..9f9dd4c 100644
+--- a/src/features/finance/finance.css
++++ b/src/features/finance/finance.css
+@@ -488,6 +488,13 @@
+   font-size: 0.72rem;
+ }
+ 
++/* La lista de movimientos muestra 5 filas y el resto con scroll (ver useRowsLimit.ts) */
++.fin-list--scroll {
++  overflow-y: auto;
++  padding-right: 0.5rem;
++  scrollbar-gutter: stable;
++}
++
+ .fin-movement-row {
+   display: grid;
+   grid-template-columns: minmax(0, 1fr) auto auto;
+diff --git a/src/features/finance/useRowsLimit.ts b/src/features/finance/useRowsLimit.ts
+new file mode 100644
+index 0000000..b33efd6
+--- /dev/null
++++ b/src/features/finance/useRowsLimit.ts
+@@ -0,0 +1,27 @@
++import { useLayoutEffect, useRef } from "react";
++
++/**
++ * Limita una lista a la altura de sus primeras `rows` filas y deja el resto con scroll
++ * vertical interno. Mide las filas reales, así sirve aunque una fila ocupe dos renglones
++ * (pantalla angosta, descripciones largas). Con `rows` o menos, la lista no tiene límite.
++ */
++export function useRowsLimit<T extends HTMLElement>(rows: number, count: number) {
++  const ref = useRef<T>(null);
++  useLayoutEffect(() => {
++    const el = ref.current;
++    if (!el) return;
++    const apply = () => {
++      if (el.children.length <= rows) {
++        el.style.maxHeight = "";
++        return;
++      }
++      const last = el.children[rows - 1] as HTMLElement;
++      const bottom = last.getBoundingClientRect().bottom - el.getBoundingClientRect().top + el.scrollTop;
++      el.style.maxHeight = `${Math.ceil(bottom)}px`;
++    };
++    apply();
++    window.addEventListener("resize", apply);
++    return () => window.removeEventListener("resize", apply);
++  }, [rows, count]);
++  return ref;
++}
+diff --git a/src/features/wardrobe/WardrobeFeature.tsx b/src/features/wardrobe/WardrobeFeature.tsx
+index 8d48f88..861ed92 100644
+--- a/src/features/wardrobe/WardrobeFeature.tsx
++++ b/src/features/wardrobe/WardrobeFeature.tsx
+@@ -62,6 +62,21 @@ export default function WardrobeFeature() {
+     else setMsg("No hay espacio para guardar más prendas.");
+   };
+ 
++  const remove = (g: Garment) => {
++    if (!window.confirm("¿Eliminar esta prenda? No se puede deshacer.")) return;
++    const nextGarments = garments.filter((x) => x.id !== g.id);
++    if (!repo.saveGarments(nextGarments)) {
++      setMsg("No se pudo eliminar la prenda.");
++      return;
++    }
++    setGarments(nextGarments);
++    // Si estaba puesta en la silueta, se saca de ahí también.
++    const nextOutfit = { ...outfit };
++    for (const slot of Object.keys(nextOutfit) as SlotId[]) if (nextOutfit[slot] === g.id) delete nextOutfit[slot];
++    if (repo.saveOutfit(nextOutfit)) setOutfit(nextOutfit);
++    setMsg("");
++  };
++
+   const onSlotKey = (e: KeyboardEvent, slot: SlotId) => {
+     if (e.key === "Enter" || e.key === " ") {
+       e.preventDefault();
+@@ -87,7 +102,7 @@ export default function WardrobeFeature() {
+               </button>
+             </li>
+             {items.map((g, i) => (
+-              <li key={g.id}>
++              <li key={g.id} className="wardrobe__cell">
+                 <button
+                   className={`wardrobe__tile${outfit[open] === g.id ? " is-on" : ""}`}
+                   aria-pressed={outfit[open] === g.id}
+@@ -95,6 +110,14 @@ export default function WardrobeFeature() {
+                 >
+                   <img src={g.photo} alt={`Prenda ${i + 1}`} draggable={false} />
+                 </button>
++                <button
++                  className="wardrobe__x"
++                  aria-label={`Eliminar prenda ${i + 1}`}
++                  title="Eliminar prenda"
++                  onClick={() => remove(g)}
++                >
++                  ×
++                </button>
+               </li>
+             ))}
+           </ul>
+diff --git a/src/features/wardrobe/wardrobe.css b/src/features/wardrobe/wardrobe.css
+index f6f3bcd..22e91f6 100644
+--- a/src/features/wardrobe/wardrobe.css
++++ b/src/features/wardrobe/wardrobe.css
+@@ -37,6 +37,14 @@
+   display: block; width: 100%; aspect-ratio: 1; padding: 0; border: 3px solid var(--blue); background: var(--navy);
+   color: var(--white); cursor: pointer; overflow: hidden;
+ }
++.wardrobe__cell { position: relative; }
++.wardrobe__x {
++  position: absolute; top: 4px; right: 4px; z-index: 1; width: 1.6rem; height: 1.6rem; padding: 0; border: 0;
++  background: var(--hot); color: var(--white); font-family: inherit; font-size: 1.2rem; line-height: 1; cursor: pointer;
++  clip-path: polygon(0 0, 100% 0, 100% 100%, 15% 100%);
++  transition: background 0.15s, transform 0.15s var(--ease-pop);
++}
++.wardrobe__x:hover, .wardrobe__x:focus-visible { background: var(--white); color: var(--hot); transform: scale(1.12); }
+ .wardrobe__tile img { display: block; width: 100%; height: 100%; object-fit: cover; }
+ .wardrobe__tile:hover { border-color: var(--sky); }
+ .wardrobe__tile.is-on { border-color: var(--cyan); box-shadow: 0 0 0 3px var(--cyan); }

@@ -62,6 +62,21 @@ export default function WardrobeFeature() {
     else setMsg("No hay espacio para guardar más prendas.");
   };
 
+  const remove = (g: Garment) => {
+    if (!window.confirm("¿Eliminar esta prenda? No se puede deshacer.")) return;
+    const nextGarments = garments.filter((x) => x.id !== g.id);
+    if (!repo.saveGarments(nextGarments)) {
+      setMsg("No se pudo eliminar la prenda.");
+      return;
+    }
+    setGarments(nextGarments);
+    // Si estaba puesta en la silueta, se saca de ahí también.
+    const nextOutfit = { ...outfit };
+    for (const slot of Object.keys(nextOutfit) as SlotId[]) if (nextOutfit[slot] === g.id) delete nextOutfit[slot];
+    if (repo.saveOutfit(nextOutfit)) setOutfit(nextOutfit);
+    setMsg("");
+  };
+
   const onSlotKey = (e: KeyboardEvent, slot: SlotId) => {
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
@@ -87,13 +102,21 @@ export default function WardrobeFeature() {
               </button>
             </li>
             {items.map((g, i) => (
-              <li key={g.id}>
+              <li key={g.id} className="wardrobe__cell">
                 <button
                   className={`wardrobe__tile${outfit[open] === g.id ? " is-on" : ""}`}
                   aria-pressed={outfit[open] === g.id}
                   onClick={() => choose(open, g.id)}
                 >
                   <img src={g.photo} alt={`Prenda ${i + 1}`} draggable={false} />
+                </button>
+                <button
+                  className="wardrobe__x"
+                  aria-label={`Eliminar prenda ${i + 1}`}
+                  title="Eliminar prenda"
+                  onClick={() => remove(g)}
+                >
+                  ×
                 </button>
               </li>
             ))}

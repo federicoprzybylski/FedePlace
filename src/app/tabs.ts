@@ -16,4 +16,5 @@ export const TABS: readonly TabDef[] = [
   { id: "mapa", label: "Mapa", hint: "Acá marcás tus lugares y notas." },
   { id: "items", label: "Ítems", hint: "Tarjetas organizadas por categoría." },
   { id: "ropa", label: "Ropa", hint: "Acá organizás tu guardarropa." },
+  { id: "gimnasio", label: "Gimnasio", hint: "Acá registrás tus sesiones de entrenamiento." },
 ];

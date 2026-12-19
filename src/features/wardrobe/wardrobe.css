@@ -37,6 +37,14 @@
   display: block; width: 100%; aspect-ratio: 1; padding: 0; border: 3px solid var(--blue); background: var(--navy);
   color: var(--white); cursor: pointer; overflow: hidden;
 }
+.wardrobe__cell { position: relative; }
+.wardrobe__x {
+  position: absolute; top: 4px; right: 4px; z-index: 1; width: 1.6rem; height: 1.6rem; padding: 0; border: 0;
+  background: var(--hot); color: var(--white); font-family: inherit; font-size: 1.2rem; line-height: 1; cursor: pointer;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 15% 100%);
+  transition: background 0.15s, transform 0.15s var(--ease-pop);
+}
+.wardrobe__x:hover, .wardrobe__x:focus-visible { background: var(--white); color: var(--hot); transform: scale(1.12); }
 .wardrobe__tile img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .wardrobe__tile:hover { border-color: var(--sky); }
 .wardrobe__tile.is-on { border-color: var(--cyan); box-shadow: 0 0 0 3px var(--cyan); }

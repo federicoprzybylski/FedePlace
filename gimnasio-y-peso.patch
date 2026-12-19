@@ -1,0 +1,703 @@
+diff --git a/src/app/App.tsx b/src/app/App.tsx
+index 4cb7a65..1facdf1 100644
+--- a/src/app/App.tsx
++++ b/src/app/App.tsx
+@@ -10,6 +10,7 @@ import { CalendarFeature } from "../features/calendar";
+ import { ItemsFeature } from "../features/items";
+ import { PendingFeature } from "../features/pending";
+ import { WardrobeFeature } from "../features/wardrobe";
++import { GymFeature } from "../features/gym";
+ import { SyncChip } from "../features/sync";
+ import "./App.css";
+ import "./theme.css";
+@@ -38,6 +39,7 @@ function Panel({
+     tab.id === "calendario" ||
+     tab.id === "pendientes" ||
+     tab.id === "ropa" ||
++    tab.id === "gimnasio" ||
+     tab.id === "items"
+   ) {
+     return (
+@@ -63,6 +65,7 @@ function Panel({
+         {tab.id === "calendario" && <CalendarFeature />}
+         {tab.id === "pendientes" && <PendingFeature />}
+         {tab.id === "ropa" && <WardrobeFeature />}
++        {tab.id === "gimnasio" && <GymFeature />}
+       </section>
+     );
+   }
+@@ -120,7 +123,7 @@ export default function App() {
+       const k = e.key.toLowerCase();
+       if (k === "arrowright" || k === "e") step(1);
+       else if (k === "arrowleft" || k === "q") step(-1);
+-      else if (/^[1-9]$/.test(k)) go(Number(k) - 1);
++      else if (/^[0-9]$/.test(k)) go(k === "0" ? 9 : Number(k) - 1);
+     };
+     window.addEventListener("keydown", onKey);
+     return () => {
+@@ -155,7 +158,7 @@ export default function App() {
+       <div className="hud">
+         <SyncChip />
+         <p className="keys" aria-hidden="true">
+-          Q / E para cambiar &nbsp; 1-9 para saltar
++          Q / E para cambiar &nbsp; 1-0 para saltar
+         </p>
+       </div>
+       <BottomNav active={active} onSelect={(i) => go(i)} />
+diff --git a/src/app/tabs.ts b/src/app/tabs.ts
+index e5db487..eb42fa2 100644
+--- a/src/app/tabs.ts
++++ b/src/app/tabs.ts
+@@ -16,4 +16,5 @@ export const TABS: readonly TabDef[] = [
+   { id: "mapa", label: "Mapa", hint: "Acá marcás tus lugares y notas." },
+   { id: "items", label: "Ítems", hint: "Tarjetas organizadas por categoría." },
+   { id: "ropa", label: "Ropa", hint: "Acá organizás tu guardarropa." },
++  { id: "gimnasio", label: "Gimnasio", hint: "Acá registrás tus sesiones de entrenamiento." },
+ ];
+diff --git a/src/app/theme.css b/src/app/theme.css
+index a7c3bb2..7d96f47 100644
+--- a/src/app/theme.css
++++ b/src/app/theme.css
+@@ -27,7 +27,7 @@ button:disabled { cursor: not-allowed; }
+ button:not(:disabled):active { filter: brightness(0.82); }
+ 
+ /* ---------- Títulos de pestaña: placa blanca con sombra azul ---------- */
+-.fin__title, .ideas__heading, .iboard__title, .board__title, .pending__title, .cal__title {
++.fin__title, .ideas__heading, .iboard__title, .board__title, .pending__title, .cal__title, .gym__title {
+   position: relative; isolation: isolate; flex: 0 1 auto; align-self: flex-start; justify-self: start;
+   margin: 0 auto 0 0; padding: 0.08em 1.5em 0.08em 0.55em; width: fit-content;
+   font-size: clamp(1.8rem, 3.6vw, 3rem); font-weight: 400; font-style: italic; line-height: 1.15;
+@@ -35,14 +35,14 @@ button:not(:disabled):active { filter: brightness(0.82); }
+   animation: p3-plate 0.6s var(--ease-pop) both;
+ }
+ .fin__title::before, .ideas__heading::before, .iboard__title::before, .board__title::before,
+-.pending__title::before, .cal__title::before,
++.pending__title::before, .cal__title::before, .gym__title::before,
+ .fin__title::after, .ideas__heading::after, .iboard__title::after, .board__title::after,
+-.pending__title::after, .cal__title::after {
++.pending__title::after, .cal__title::after, .gym__title::after {
+   content: ""; position: absolute; inset: 0; z-index: -1; background: var(--white);
+   clip-path: polygon(0 0, 100% 0, calc(100% - 0.7em) 100%, 0 100%);
+ }
+ .fin__title::after, .ideas__heading::after, .iboard__title::after, .board__title::after,
+-.pending__title::after, .cal__title::after {
++.pending__title::after, .cal__title::after, .gym__title::after {
+   z-index: -2; background: var(--blue); translate: 6px 6px; /* sombra desplazada */
+ }
+ @keyframes p3-plate { from { transform: translateX(-50px) skewX(14deg); opacity: 0; } }
+@@ -96,7 +96,7 @@ button:not(:disabled):active { filter: brightness(0.82); }
+ }
+ 
+ @media (prefers-reduced-motion: reduce) {
+-  .fin__title, .ideas__heading, .iboard__title, .board__title, .pending__title, .cal__title,
++  .fin__title, .ideas__heading, .iboard__title, .board__title, .pending__title, .cal__title, .gym__title,
+   .panel--full > .panel__ghost, .cols > *, .icols > *, .fin-hero-row > *, .fin-kpis > *,
+   .fin-dashboard-grid > *, .ideas__pad, .ideas__side, .wardrobe__folder,
+   .day.is-today, .wardrobe__link, .wardrobe__dot { animation: none !important; }
+diff --git a/src/data/repositories/bodyWeightRepository.ts b/src/data/repositories/bodyWeightRepository.ts
+new file mode 100644
+index 0000000..07b7cac
+--- /dev/null
++++ b/src/data/repositories/bodyWeightRepository.ts
+@@ -0,0 +1,24 @@
++import type { WeightEntry } from "../../domain/bodyWeight";
++
++const KEY = "body-weight";
++
++// Mismo patrón que el resto: al pasar a otra base se reemplaza solo este archivo.
++export const bodyWeightRepository = {
++  load(): WeightEntry[] {
++    try {
++      const data = JSON.parse(localStorage.getItem(KEY) ?? "[]");
++      return Array.isArray(data) ? (data as WeightEntry[]) : [];
++    } catch {
++      return [];
++    }
++  },
++  /** false si no se pudo guardar (por ejemplo, sin espacio). */
++  save(items: WeightEntry[]): boolean {
++    try {
++      localStorage.setItem(KEY, JSON.stringify(items));
++      return true;
++    } catch {
++      return false;
++    }
++  },
++};
+diff --git a/src/data/repositories/gymRepository.ts b/src/data/repositories/gymRepository.ts
+new file mode 100644
+index 0000000..01f71b8
+--- /dev/null
++++ b/src/data/repositories/gymRepository.ts
+@@ -0,0 +1,24 @@
++import type { GymSession } from "../../domain/gym";
++
++const KEY = "gym-sessions";
++
++// Mismo patrón que el resto: al pasar a otra base se reemplaza solo este archivo.
++export const gymRepository = {
++  load(): GymSession[] {
++    try {
++      const data = JSON.parse(localStorage.getItem(KEY) ?? "[]");
++      return Array.isArray(data) ? (data as GymSession[]) : [];
++    } catch {
++      return [];
++    }
++  },
++  /** false si no se pudo guardar (por ejemplo, sin espacio). */
++  save(items: GymSession[]): boolean {
++    try {
++      localStorage.setItem(KEY, JSON.stringify(items));
++      return true;
++    } catch {
++      return false;
++    }
++  },
++};
+diff --git a/src/domain/bodyWeight.ts b/src/domain/bodyWeight.ts
+new file mode 100644
+index 0000000..250fd42
+--- /dev/null
++++ b/src/domain/bodyWeight.ts
+@@ -0,0 +1,27 @@
++import { toKey } from "./calendar";
++
++export interface WeightEntry {
++  date: string; // YYYY-MM-DD
++  kg: number;
++  at: number; // cuándo se cargó (ms)
++}
++
++export const MIN_KG = 20;
++export const MAX_KG = 400;
++export const isValidWeight = (kg: number) => kg >= MIN_KG && kg <= MAX_KG;
++
++/** Un registro por día: si ya cargaste hoy, se reemplaza. Queda ordenado de más viejo a más nuevo. */
++export function recordWeight(entries: WeightEntry[], kg: number, now = new Date()): WeightEntry[] {
++  const date = toKey(now);
++  return [...entries.filter((e) => e.date !== date), { date, kg, at: now.getTime() }].sort((a, b) =>
++    a.date.localeCompare(b.date),
++  );
++}
++
++export const currentWeight = (entries: WeightEntry[]): WeightEntry | null => entries[entries.length - 1] ?? null;
++
++/** Diferencia con el registro anterior (null si hay menos de dos). */
++export function weightChange(entries: WeightEntry[]): number | null {
++  if (entries.length < 2) return null;
++  return Math.round((entries[entries.length - 1].kg - entries[entries.length - 2].kg) * 100) / 100;
++}
+diff --git a/src/domain/gym.ts b/src/domain/gym.ts
+new file mode 100644
+index 0000000..6d06053
+--- /dev/null
++++ b/src/domain/gym.ts
+@@ -0,0 +1,67 @@
++import { toKey } from "./calendar";
++
++export interface GymSet {
++  id: string;
++  reps: number;
++  weight: number; // kg
++}
++
++/** Ejercicio con series: el nombre lo escribís vos. */
++export interface StrengthExercise {
++  id: string;
++  kind: "strength";
++  name: string;
++  sets: GymSet[];
++}
++
++/** Cinta: minutos y velocidad promedio, sin series. */
++export interface TreadmillExercise {
++  id: string;
++  kind: "treadmill";
++  minutes: number;
++  speedKmh: number;
++}
++
++export type Exercise = StrengthExercise | TreadmillExercise;
++
++export interface GymSession {
++  id: string;
++  number: number; // Sesión 1, 2, 3…
++  date: string; // YYYY-MM-DD (día local)
++  exercises: Exercise[];
++  createdAt: number;
++}
++
++export const nextSessionNumber = (sessions: GymSession[]): number =>
++  sessions.reduce((max, s) => Math.max(max, s.number), 0) + 1;
++
++export function newSession(sessions: GymSession[], now = new Date()): GymSession {
++  return {
++    id: crypto.randomUUID(),
++    number: nextSessionNumber(sessions),
++    date: toKey(now),
++    exercises: [],
++    createdAt: now.getTime(),
++  };
++}
++
++/** Nueva serie: arranca con las repeticiones y el peso de la anterior, para cargar rápido. */
++export function newSet(previous?: GymSet): GymSet {
++  return { id: crypto.randomUUID(), reps: previous?.reps ?? 0, weight: previous?.weight ?? 0 };
++}
++
++export const treadmillKm = (e: TreadmillExercise): number => (e.minutes / 60) * e.speedKmh;
++
++export function sessionSummary(s: GymSession) {
++  let sets = 0;
++  let volumeKg = 0;
++  let km = 0;
++  for (const e of s.exercises) {
++    if (e.kind === "treadmill") km += treadmillKm(e);
++    else {
++      sets += e.sets.length;
++      volumeKg += e.sets.reduce((sum, set) => sum + set.reps * set.weight, 0);
++    }
++  }
++  return { exercises: s.exercises.length, sets, volumeKg, km };
++}
+diff --git a/src/domain/number.ts b/src/domain/number.ts
+new file mode 100644
+index 0000000..6b7b486
+--- /dev/null
++++ b/src/domain/number.ts
+@@ -0,0 +1,12 @@
++/** Número escrito a mano: acepta coma o punto ("82,5"). null si no es un número válido (o está vacío). */
++export function parseDecimal(text: string): number | null {
++  const t = text.trim().replace(",", ".");
++  if (t === "" || t === "." || !/^\d*\.?\d*$/.test(t)) return null;
++  const n = Number(t);
++  return Number.isFinite(n) ? n : null;
++}
++
++/** 82.5 -> "82,5" (hasta 2 decimales, formato argentino). */
++export function formatNumber(n: number): string {
++  return n.toLocaleString("es-AR", { maximumFractionDigits: 2 });
++}
+diff --git a/src/features/gym/GymFeature.tsx b/src/features/gym/GymFeature.tsx
+new file mode 100644
+index 0000000..c86faac
+--- /dev/null
++++ b/src/features/gym/GymFeature.tsx
+@@ -0,0 +1,201 @@
++import { useState } from "react";
++import type { FormEvent } from "react";
++import { formatNumber, parseDecimal } from "../../domain/number";
++import { newSession, newSet, sessionSummary, treadmillKm } from "../../domain/gym";
++import type { Exercise, GymSession, GymSet, StrengthExercise, TreadmillExercise } from "../../domain/gym";
++import { parseLocalKey } from "../../domain/pending";
++import { gymRepository as repo } from "../../data/repositories/gymRepository";
++import "./gym.css";
++
++const dayLabel = (key: string) =>
++  parseLocalKey(key).toLocaleDateString("es-AR", { weekday: "short", day: "2-digit", month: "2-digit" });
++
++/** Campo numérico: acepta coma o punto y no pierde lo que vas escribiendo ("82," sigue siendo "82,"). */
++function NumField({ value, label, onCommit }: { value: number; label: string; onCommit: (n: number) => void }) {
++  const show = (n: number) => (n ? String(n).replace(".", ",") : "");
++  const [text, setText] = useState(show(value));
++  return (
++    <input
++      className="gym__num"
++      inputMode="decimal"
++      aria-label={label}
++      value={text}
++      placeholder="0"
++      onFocus={(e) => e.target.select()}
++      onChange={(e) => {
++        const t = e.target.value;
++        const n = parseDecimal(t);
++        if (t.trim() !== "" && n === null) return; // ignora letras y símbolos
++        setText(t);
++        onCommit(n ?? 0);
++      }}
++      onBlur={() => setText(show(value))}
++    />
++  );
++}
++
++function StrengthCard({
++  ex, onChange, onRemove,
++}: { ex: StrengthExercise; onChange: (e: StrengthExercise) => void; onRemove: () => void }) {
++  const setSet = (id: string, patch: Partial<GymSet>) =>
++    onChange({ ...ex, sets: ex.sets.map((s) => (s.id === id ? { ...s, ...patch } : s)) });
++  return (
++    <li className="gym__ex">
++      <header>
++        <h3>{ex.name}</h3>
++        <button className="gym__x" aria-label={`Eliminar ${ex.name}`} title="Eliminar ejercicio" onClick={onRemove}>×</button>
++      </header>
++      <ol className="gym__sets">
++        {ex.sets.map((s, i) => (
++          <li key={s.id}>
++            <span className="gym__setn">Serie {i + 1}</span>
++            <NumField value={s.reps} label={`Repeticiones de la serie ${i + 1}`} onCommit={(reps) => setSet(s.id, { reps })} />
++            <span>reps ×</span>
++            <NumField value={s.weight} label={`Peso de la serie ${i + 1}`} onCommit={(weight) => setSet(s.id, { weight })} />
++            <span>kg</span>
++            <button className="gym__x gym__x--small" aria-label={`Quitar serie ${i + 1}`} title="Quitar serie"
++              onClick={() => onChange({ ...ex, sets: ex.sets.filter((x) => x.id !== s.id) })}>×</button>
++          </li>
++        ))}
++      </ol>
++      <button className="gym__btn gym__btn--ghost"
++        onClick={() => onChange({ ...ex, sets: [...ex.sets, newSet(ex.sets[ex.sets.length - 1])] })}>
++        + Serie
++      </button>
++    </li>
++  );
++}
++
++function TreadmillCard({
++  ex, onChange, onRemove,
++}: { ex: TreadmillExercise; onChange: (e: TreadmillExercise) => void; onRemove: () => void }) {
++  const km = treadmillKm(ex);
++  return (
++    <li className="gym__ex gym__ex--treadmill">
++      <header>
++        <h3>Cinta</h3>
++        <button className="gym__x" aria-label="Eliminar cinta" title="Eliminar ejercicio" onClick={onRemove}>×</button>
++      </header>
++      <div className="gym__sets gym__sets--row">
++        <NumField value={ex.minutes} label="Minutos en la cinta" onCommit={(minutes) => onChange({ ...ex, minutes })} />
++        <span>min a</span>
++        <NumField value={ex.speedKmh} label="Velocidad promedio" onCommit={(speedKmh) => onChange({ ...ex, speedKmh })} />
++        <span>km/h promedio</span>
++        {km > 0 && <strong className="gym__km">≈ {formatNumber(km)} km</strong>}
++      </div>
++    </li>
++  );
++}
++
++export default function GymFeature() {
++  const [sessions, setSessions] = useState<GymSession[]>(() => repo.load());
++  const [selectedId, setSelectedId] = useState<string | null>(() => {
++    const all = repo.load();
++    return all.length ? all.reduce((a, b) => (b.number > a.number ? b : a)).id : null;
++  });
++  const [name, setName] = useState("");
++  const [error, setError] = useState("");
++
++  const ordered = [...sessions].sort((a, b) => b.number - a.number);
++  const session = sessions.find((s) => s.id === selectedId) ?? null;
++
++  const commit = (next: GymSession[]) => {
++    if (repo.save(next)) {
++      setSessions(next);
++      setError("");
++    } else setError("No se pudo guardar. Revisá el espacio disponible.");
++  };
++  const updateSession = (fn: (s: GymSession) => GymSession) =>
++    session && commit(sessions.map((s) => (s.id === session.id ? fn(s) : s)));
++  const updateExercise = (ex: Exercise) =>
++    updateSession((s) => ({ ...s, exercises: s.exercises.map((e) => (e.id === ex.id ? ex : e)) }));
++
++  const addSession = () => {
++    const created = newSession(sessions);
++    commit([...sessions, created]);
++    setSelectedId(created.id);
++  };
++  const removeSession = () => {
++    if (!session || !window.confirm(`¿Eliminar la Sesión ${session.number} con todos sus ejercicios?`)) return;
++    const rest = sessions.filter((s) => s.id !== session.id);
++    commit(rest);
++    setSelectedId(rest.length ? rest.reduce((a, b) => (b.number > a.number ? b : a)).id : null);
++  };
++  const addStrength = (e: FormEvent) => {
++    e.preventDefault();
++    const title = name.trim();
++    if (!title) return;
++    const ex: StrengthExercise = { id: crypto.randomUUID(), kind: "strength", name: title, sets: [newSet()] };
++    updateSession((s) => ({ ...s, exercises: [...s.exercises, ex] }));
++    setName("");
++  };
++  const addTreadmill = () =>
++    updateSession((s) => ({
++      ...s,
++      exercises: [...s.exercises, { id: crypto.randomUUID(), kind: "treadmill", minutes: 0, speedKmh: 0 }],
++    }));
++
++  const sum = session ? sessionSummary(session) : null;
++
++  return (
++    <div className="gym">
++      <aside className="gym__side">
++        <header>
++          <h2>Sesiones</h2>
++          <button className="gym__btn" onClick={addSession}>+ Nueva</button>
++        </header>
++        <ul className="gym__list">
++          {ordered.map((s) => (
++            <li key={s.id}>
++              <button className={`gym__item${s.id === selectedId ? " is-on" : ""}`} onClick={() => setSelectedId(s.id)}>
++                <span>Sesión {s.number}</span>
++                <small>{dayLabel(s.date)} · {s.exercises.length} {s.exercises.length === 1 ? "ejercicio" : "ejercicios"}</small>
++              </button>
++            </li>
++          ))}
++          {ordered.length === 0 && <li className="gym__empty">Todavía no registraste ninguna sesión.</li>}
++        </ul>
++      </aside>
++
++      <section className="gym__main">
++        {!session ? (
++          <p className="gym__empty">Creá una sesión con «+ Nueva» para empezar a cargar ejercicios.</p>
++        ) : (
++          <>
++            <header className="gym__head">
++              <h1 className="gym__title">Sesión {session.number}</h1>
++              <span className="gym__date">{dayLabel(session.date)}</span>
++              <button className="gym__btn gym__btn--danger" onClick={removeSession}>Eliminar sesión</button>
++            </header>
++            {sum && sum.exercises > 0 && (
++              <p className="gym__sum">
++                {sum.exercises} {sum.exercises === 1 ? "ejercicio" : "ejercicios"}
++                {sum.sets > 0 && ` · ${sum.sets} series · ${formatNumber(sum.volumeKg)} kg movidos`}
++                {sum.km > 0 && ` · ${formatNumber(sum.km)} km de cinta`}
++              </p>
++            )}
++            <ul className="gym__exs">
++              {session.exercises.map((ex) =>
++                ex.kind === "treadmill" ? (
++                  <TreadmillCard key={ex.id} ex={ex} onChange={updateExercise}
++                    onRemove={() => updateSession((s) => ({ ...s, exercises: s.exercises.filter((e) => e.id !== ex.id) }))} />
++                ) : (
++                  <StrengthCard key={ex.id} ex={ex} onChange={updateExercise}
++                    onRemove={() => updateSession((s) => ({ ...s, exercises: s.exercises.filter((e) => e.id !== ex.id) }))} />
++                ),
++              )}
++              {session.exercises.length === 0 && <li className="gym__empty">Sin ejercicios todavía.</li>}
++            </ul>
++            <form className="gym__add" onSubmit={addStrength}>
++              <input aria-label="Nombre del ejercicio" placeholder="Nombre del ejercicio (ej: Press banca)" value={name}
++                maxLength={60} onChange={(e) => setName(e.target.value)} />
++              <button className="gym__btn" type="submit" disabled={!name.trim()}>Agregar</button>
++              <button className="gym__btn gym__btn--ghost" type="button" onClick={addTreadmill}>+ Cinta</button>
++            </form>
++          </>
++        )}
++        {error && <p className="gym__error" role="alert">{error}</p>}
++      </section>
++    </div>
++  );
++}
+diff --git a/src/features/gym/gym.css b/src/features/gym/gym.css
+new file mode 100644
+index 0000000..b4997be
+--- /dev/null
++++ b/src/features/gym/gym.css
+@@ -0,0 +1,69 @@
++.gym {
++  position: absolute; inset: 0; display: grid; gap: 1.4rem; padding: 1.2rem 3vw 3.2rem; /* margen: abajo a la derecha está el botón de la nube */
++  grid-template-columns: minmax(13rem, 1fr) minmax(0, 2.4fr); grid-template-rows: minmax(0, 1fr);
++}
++.gym__side, .gym__main { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: rgba(2, 6, 24, 0.6); border-top: 4px solid var(--cyan); }
++.gym__side { animation: p3-in 0.55s var(--ease-slide) both; animation-delay: 0.1s; }
++.gym__main { padding: 0.8rem 1rem; gap: 0.7rem; animation: p3-in 0.55s var(--ease-slide) both; animation-delay: 0.2s; }
++.gym__side header, .gym__head { display: flex; align-items: center; gap: 0.8rem; }
++.gym__side header { justify-content: space-between; padding: 0.8rem 0.8rem 0; }
++.gym__side h2 { margin: 0; font-size: 1.6rem; font-weight: 400; font-style: italic; }
++
++.gym__title { margin: 0; }
++.gym__head { flex-wrap: wrap; }
++.gym__date { flex: 1; font-size: 1.2rem; font-style: italic; color: var(--cyan); text-transform: capitalize; }
++.gym__sum { margin: 0; font-family: var(--body); font-size: 0.9rem; color: var(--sky); }
++
++.gym__btn {
++  padding: 0.35rem 1.1rem; border: 0; background: var(--cyan); color: var(--navy); font-family: inherit; font-size: 1.05rem; font-style: italic;
++  clip-path: polygon(0 0, 100% 0, calc(100% - 0.6rem) 100%, 0 100%); transition: background 0.15s, transform 0.2s var(--ease-pop);
++}
++.gym__btn:hover:not(:disabled) { background: var(--white); transform: translateX(3px); }
++.gym__btn:disabled { opacity: 0.4; }
++.gym__btn--ghost { background: var(--blue); color: var(--white); }
++.gym__btn--danger { background: var(--hot); color: var(--white); }
++
++.gym__list { flex: 1; min-height: 0; margin: 0; padding: 0.8rem 16px 0.8rem 0.8rem; list-style: none; overflow-y: auto; overflow-x: hidden; }
++.gym__list li { margin-bottom: 8px; }
++.gym__item {
++  display: flex; flex-direction: column; width: 100%; padding: 0.5rem 1.6rem 0.5rem 0.8rem; border: 0; border-left: 8px solid var(--blue);
++  background: var(--navy); color: var(--white); font-family: inherit; font-size: 1.2rem; font-style: italic; text-align: left;
++  clip-path: polygon(0 0, 100% 0, calc(100% - 0.8rem) 100%, 0 100%); transition: transform 0.2s var(--ease-pop), background 0.15s, color 0.15s;
++}
++.gym__item small { font-family: var(--body); font-size: 0.75rem; font-style: normal; opacity: 0.75; text-transform: capitalize; }
++.gym__item:hover, .gym__item.is-on { background: var(--white); color: var(--navy); border-left-color: var(--cyan); }
++.gym__item:hover:not(.is-on) { transform: translateX(8px); }
++.gym__empty { font-family: var(--body); font-size: 0.95rem; color: var(--sky); }
++
++.gym__exs { flex: 1; min-height: 0; margin: 0; padding: 0 0.5rem 0 0; list-style: none; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
++.gym__ex { padding: 0.6rem 0.8rem 0.7rem; background: var(--ice); color: var(--navy); border-left: 8px solid var(--blue); animation: p3-in 0.4s var(--ease-slide) both; }
++.gym__ex--treadmill { border-left-color: var(--cyan); }
++.gym__ex header { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; }
++.gym__ex h3 { margin: 0; font-size: 1.35rem; font-weight: 400; font-style: italic; overflow-wrap: anywhere; }
++.gym__sets { margin: 0.3rem 0 0.5rem; padding: 0; list-style: none; font-family: var(--body); font-size: 0.9rem; }
++.gym__sets li, .gym__sets--row { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.35rem; }
++.gym__setn { min-width: 4.2rem; font-weight: bold; color: var(--slate); }
++.gym__num {
++  width: 4.6rem; padding: 0.3rem 0.4rem; border: 0; border-bottom: 3px solid var(--navy); background: var(--white); color: var(--navy);
++  font-family: var(--body); font-size: 1rem; text-align: center; user-select: text;
++}
++.gym__num:focus { outline: none; border-bottom-color: var(--cyan); background: #fff; }
++.gym__km { margin-left: 0.5rem; font-family: var(--display); font-size: 1.2rem; font-style: italic; font-weight: 400; color: var(--blue); }
++.gym__x {
++  flex: none; width: 1.7rem; height: 1.7rem; padding: 0; border: 0; background: var(--hot); color: var(--white); font-family: inherit; font-size: 1.2rem; line-height: 1;
++  clip-path: polygon(0 0, 100% 0, 100% 100%, 15% 100%); transition: background 0.15s, transform 0.15s var(--ease-pop);
++}
++.gym__x:hover { background: var(--navy); transform: scale(1.12); }
++.gym__x--small { width: 1.4rem; height: 1.4rem; font-size: 1rem; margin-left: auto; }
++
++.gym__add { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
++.gym__add input {
++  flex: 1 1 14rem; min-width: 0; padding: 0.5rem 0.8rem; border: 0; border-bottom: 3px solid var(--cyan); background: var(--ice); color: var(--navy);
++  font-family: var(--body); font-size: 1rem; user-select: text;
++}
++.gym__error { margin: 0; font-family: var(--body); color: var(--hot-soft); }
++
++@media (max-width: 900px) {
++  .gym { grid-template-columns: 1fr; grid-template-rows: minmax(0, 0.8fr) minmax(0, 2fr); gap: 0.8rem; }
++}
++@media (prefers-reduced-motion: reduce) { .gym__side, .gym__main, .gym__ex { animation: none; } }
+diff --git a/src/features/gym/index.ts b/src/features/gym/index.ts
+new file mode 100644
+index 0000000..96f0c06
+--- /dev/null
++++ b/src/features/gym/index.ts
+@@ -0,0 +1 @@
++export { default as GymFeature } from "./GymFeature";
+diff --git a/src/features/home/HomeFeature.tsx b/src/features/home/HomeFeature.tsx
+index 6fc998a..ac5975f 100644
+--- a/src/features/home/HomeFeature.tsx
++++ b/src/features/home/HomeFeature.tsx
+@@ -1,13 +1,16 @@
+ import { useEffect, useMemo, useRef, useState } from "react";
+-import type { CSSProperties } from "react";
++import type { CSSProperties, FormEvent } from "react";
+ import { colorHex } from "../../domain/card";
+ import type { BoardId } from "../../domain/card";
+ import { buildNotifications, moonPhase } from "../../domain/home";
+ import type { NotificationKind } from "../../domain/home";
+ import { formatElapsed, latestCompletion, parseLocalKey } from "../../domain/pending";
+ import { formatMoney } from "../../domain/finance/money";
++import { currentWeight, isValidWeight, MAX_KG, MIN_KG, recordWeight, weightChange } from "../../domain/bodyWeight";
++import { formatNumber, parseDecimal } from "../../domain/number";
+ import { cardRepository } from "../../data/repositories/cardRepository";
+ import { pendingRepository } from "../../data/repositories/pendingRepository";
++import { bodyWeightRepository } from "../../data/repositories/bodyWeightRepository";
+ import { useNetWorth } from "../finance/useNetWorth";
+ import "./home.css";
+ 
+@@ -67,6 +70,9 @@ export default function HomeFeature({
+     ...cardRepository.load("backlog").map((card) => ({ board: "backlog" as const, card })),
+   ]);
+   const [activities] = useState(() => pendingRepository.load());
++  const [weights, setWeights] = useState(() => bodyWeightRepository.load());
++  const [kgText, setKgText] = useState("");
++  const [kgError, setKgError] = useState("");
+   const worth = useNetWorth();
+   const shown = useCountUp(worth.ready ? worth.arsMinor : 0);
+   const rowRefs = useRef<(HTMLButtonElement | null)[]>([]);
+@@ -103,6 +109,19 @@ export default function HomeFeature({
+     return () => window.removeEventListener("keydown", onKey);
+   }, [exiting, notifications.length]);
+ 
++  const saveWeight = (e: FormEvent) => {
++    e.preventDefault();
++    const kg = parseDecimal(kgText);
++    if (kg === null || !isValidWeight(kg)) return void setKgError(`Ingresá un peso entre ${MIN_KG} y ${MAX_KG} kg.`);
++    const next = recordWeight(weights, kg);
++    if (!bodyWeightRepository.save(next)) return void setKgError("No se pudo guardar el peso.");
++    setWeights(next);
++    setKgText("");
++    setKgError("");
++  };
++  const weightNow = currentWeight(weights);
++  const weightDelta = weightChange(weights);
++
+   const hour = now.getHours();
+   const greeting = hour < 6 ? "Buenas noches" : hour < 13 ? "Buen día" : hour < 20 ? "Buenas tardes" : "Buenas noches";
+   const moon = moonPhase(now);
+@@ -113,7 +132,7 @@ export default function HomeFeature({
+ 
+   return (
+     <div className="home">
+-      <div className="home__col">
++      <div className="home__col home__col--left">
+         <section className="home__date home__in" style={{ "--d": "0.1s" } as CSSProperties}>
+           <p className="home__greet">{greeting}</p>
+           <div className="home__daybox">
+@@ -143,6 +162,39 @@ export default function HomeFeature({
+           </strong>
+           <span className="home__worth-usd">{worth.ready ? formatMoney(worth.usdMinor, "USD") : ""}</span>
+         </section>
++
++        <section className="home__weight home__in" style={{ "--d": "0.4s" } as CSSProperties}>
++          <span className="home__weight-label">Peso actual</span>
++          <strong className="home__weight-value" key={weightNow?.kg}>
++            {weightNow ? `${formatNumber(weightNow.kg)} kg` : "— kg"}
++          </strong>
++          <span className="home__weight-sub">
++            {weightNow
++              ? `${parseLocalKey(weightNow.date).toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit" })}${
++                  weightDelta === null || weightDelta === 0
++                    ? ""
++                    : ` · ${weightDelta > 0 ? "+" : "−"}${formatNumber(Math.abs(weightDelta))} kg`
++                }`
++              : "Todavía sin registrar"}
++          </span>
++          <form className="home__weight-form" onSubmit={saveWeight}>
++            <input
++              inputMode="decimal"
++              aria-label="Peso actual en kilos"
++              placeholder="Ej: 82,5"
++              value={kgText}
++              onChange={(e) => setKgText(e.target.value)}
++            />
++            <button type="submit" disabled={kgText.trim() === ""}>
++              Guardar
++            </button>
++          </form>
++          {kgError && (
++            <span className="home__weight-error" role="alert">
++              {kgError}
++            </span>
++          )}
++        </section>
+       </div>
+ 
+       <div className="home__col">
+diff --git a/src/features/home/home.css b/src/features/home/home.css
+index 0959fbc..a85d5cb 100644
+--- a/src/features/home/home.css
++++ b/src/features/home/home.css
+@@ -105,3 +105,28 @@
+ @media (prefers-reduced-motion: reduce) {
+   .home *, .home *::before, .home *::after { animation: none !important; transition: none !important; }
+ }
++
++/* Peso actual */
++.home__col--left { overflow-x: hidden; overflow-y: auto; }
++.home__weight {
++  display: flex; flex-direction: column; padding: 0.7rem 1.2rem 0.9rem; flex: none;
++  background: rgba(2, 6, 24, 0.78); border-top: 4px solid var(--sky);
++}
++.home__weight-label { color: var(--sky); font-size: 1.1rem; font-style: italic; letter-spacing: 0.06em; text-transform: uppercase; }
++.home__weight-value {
++  font-size: clamp(1.8rem, 3vw, 2.6rem); font-weight: 400; font-style: italic; line-height: 1.1;
++  text-shadow: 4px 4px 0 var(--blue); animation: home-slam 0.5s var(--ease-pop) both;
++}
++.home__weight-sub { min-height: 1.2em; margin-bottom: 0.4rem; font-size: 0.95rem; font-style: italic; color: var(--cyan); }
++.home__weight-form { display: flex; gap: 0.6rem; }
++.home__weight-form input {
++  flex: 1; min-width: 0; padding: 0.35rem 0.6rem; border: 0; border-bottom: 3px solid var(--cyan); background: var(--ice); color: var(--navy);
++  font-family: var(--body); font-size: 1rem; user-select: text;
++}
++.home__weight-form button {
++  padding: 0.3rem 1.1rem; border: 0; background: var(--cyan); color: var(--navy); font-family: inherit; font-size: 1.05rem; font-style: italic;
++  clip-path: polygon(0 0, 100% 0, calc(100% - 0.6rem) 100%, 0 100%);
++}
++.home__weight-form button:hover:not(:disabled) { background: var(--white); }
++.home__weight-form button:disabled { opacity: 0.4; }
++.home__weight-error { margin-top: 0.4rem; font-family: var(--body); font-size: 0.85rem; color: var(--hot-soft); }
