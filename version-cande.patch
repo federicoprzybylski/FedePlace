@@ -1,0 +1,483 @@
+diff --git a/.gitignore b/.gitignore
+index 6499bea..934dbae 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -23,3 +23,5 @@ src-tauri/target
+ *.njsproj
+ *.sln
+ *.sw?
++
++dist-cande
+diff --git a/firebase.cande.json b/firebase.cande.json
+new file mode 100644
+index 0000000..8029787
+--- /dev/null
++++ b/firebase.cande.json
+@@ -0,0 +1,44 @@
++{
++  "hosting": {
++    "public": "dist-cande",
++    "ignore": [
++      "firebase.json",
++      "**/.*",
++      "**/node_modules/**"
++    ],
++    "headers": [
++      {
++        "source": "/sw.js",
++        "headers": [
++          {
++            "key": "Cache-Control",
++            "value": "no-cache"
++          }
++        ]
++      },
++      {
++        "source": "/manifest.webmanifest",
++        "headers": [
++          {
++            "key": "Content-Type",
++            "value": "application/manifest+json"
++          },
++          {
++            "key": "Cache-Control",
++            "value": "no-cache"
++          }
++        ]
++      },
++      {
++        "source": "/assets/**",
++        "headers": [
++          {
++            "key": "Cache-Control",
++            "value": "public, max-age=31536000, immutable"
++          }
++        ]
++      }
++    ],
++    "site": "fedeplace-cande"
++  }
++}
+\ No newline at end of file
+diff --git a/package.json b/package.json
+index 443a2e6..3879ab0 100644
+--- a/package.json
++++ b/package.json
+@@ -7,6 +7,8 @@
+     "dev": "vite",
+     "build": "tsc && vite build",
+     "preview": "vite preview",
++    "dev:cande": "vite --mode cande",
++    "build:cande": "tsc && vite build --mode cande",
+     "tauri": "tauri"
+   },
+   "dependencies": {
+diff --git a/src/app/App.tsx b/src/app/App.tsx
+index 1facdf1..771b58b 100644
+--- a/src/app/App.tsx
++++ b/src/app/App.tsx
+@@ -12,6 +12,8 @@ import { PendingFeature } from "../features/pending";
+ import { WardrobeFeature } from "../features/wardrobe";
+ import { GymFeature } from "../features/gym";
+ import { SyncChip } from "../features/sync";
++import BalanceFeature from "../features/balance/BalanceFeature";
++import { ES_CANDE } from "./variant";
+ import "./App.css";
+ import "./theme.css";
+ import "./mobile.css";
+@@ -48,7 +50,8 @@ function Panel({
+           {tab.label}
+         </span>
+         {tab.id === "inicio" && <HomeFeature onJump={onJump} exiting={hidden} />}
+-        {tab.id === "finanzas" && (
++        {tab.id === "finanzas" && ES_CANDE && <BalanceFeature />}
++        {tab.id === "finanzas" && !ES_CANDE && (
+           <FinanceFeature
+             onJumpToCalendar={() => onJump("calendario")}
+             onJumpToKanban={() => onJump("kanban")}
+@@ -91,7 +94,7 @@ export default function App() {
+ 
+   const go = useCallback((next: number, direction?: 1 | -1) => {
+     const from = activeRef.current;
+-    if (next === from) return;
++    if (next === from || next >= TABS.length) return;
+     activeRef.current = next;
+     setDir(direction ?? (next > from ? 1 : -1));
+     setLeaving(from);
+diff --git a/src/app/tabs.ts b/src/app/tabs.ts
+index eb42fa2..d07a3a0 100644
+--- a/src/app/tabs.ts
++++ b/src/app/tabs.ts
+@@ -1,3 +1,5 @@
++import { ES_CANDE } from "./variant";
++
+ export interface TabDef {
+   id: string;
+   label: string;
+@@ -6,7 +8,7 @@ export interface TabDef {
+ }
+ 
+ // Orden = orden de la barra inferior. Agregar una pestaña es agregar una línea acá.
+-export const TABS: readonly TabDef[] = [
++const TODAS: readonly TabDef[] = [
+   { id: "finanzas", label: "Finanzas", hint: "Acá van tus ingresos y gastos." },
+   { id: "ideas", label: "Ideas", hint: "Acá guardás lo que se te ocurre." },
+   { id: "kanban", label: "Kanban", hint: "Acá van tus tareas: por hacer, en proceso y hechas." },
+@@ -18,3 +20,6 @@ export const TABS: readonly TabDef[] = [
+   { id: "ropa", label: "Ropa", hint: "Acá organizás tu guardarropa." },
+   { id: "gimnasio", label: "Gimnasio", hint: "Acá registrás tus sesiones de entrenamiento." },
+ ];
++
++const OCULTAS = ["mapa", "items", "ropa", "gimnasio"];
++export const TABS = ES_CANDE ? TODAS.filter((t) => !OCULTAS.includes(t.id)) : TODAS;
+diff --git a/src/app/variant.ts b/src/app/variant.ts
+new file mode 100644
+index 0000000..d0a7541
+--- /dev/null
++++ b/src/app/variant.ts
+@@ -0,0 +1,2 @@
++/** `vite --mode cande` genera la segunda versión de la app. */
++export const ES_CANDE = import.meta.env.MODE === "cande";
+diff --git a/src/features/balance/BalanceFeature.tsx b/src/features/balance/BalanceFeature.tsx
+new file mode 100644
+index 0000000..722762d
+--- /dev/null
++++ b/src/features/balance/BalanceFeature.tsx
+@@ -0,0 +1,124 @@
++import { useState } from "react";
++import type { FormEvent } from "react";
++import { createFinanceId as newId, formatMoney, todayIso } from "../../domain/finance/money";
++import { load, parseMonto, save, saldo } from "./store";
++import type { Balance, Fijo, Mov } from "./store";
++import "./balance.css";
++
++const money = (n: number) => formatMoney(n, "ARS");
++
++function FijoRow({ fijo, pago, anterior, onPay, onUndo, onDelete }: {
++  fijo: Fijo; pago?: Mov; anterior?: Mov;
++  onPay: (minor: number) => void; onUndo: () => void; onDelete: () => void;
++}) {
++  const [monto, setMonto] = useState(anterior ? String(anterior.minor / 100).replace(".", ",") : "");
++  return (
++    <li className="bal__row">
++      <span>{fijo.nombre}<small>Día {fijo.dia}</small></span>
++      {pago ? (
++        <>
++          <b>−{money(pago.minor)}</b>
++          <button type="button" onClick={onUndo}>Cambiar monto</button>
++        </>
++      ) : (
++        <form onSubmit={(e) => { e.preventDefault(); const n = parseMonto(monto); if (n) onPay(n); }}>
++          <input inputMode="decimal" aria-label={`Monto de ${fijo.nombre}`} placeholder="Monto" value={monto} onChange={(e) => setMonto(e.target.value)} />
++          <button type="submit" disabled={!parseMonto(monto)}>Descontar</button>
++        </form>
++      )}
++      <button type="button" aria-label={`Borrar ${fijo.nombre}`} onClick={onDelete}>✕</button>
++    </li>
++  );
++}
++
++export default function BalanceFeature() {
++  const [data, setData] = useState<Balance>(load);
++  const [mes, setMes] = useState(() => todayIso().slice(0, 7));
++  const [tipo, setTipo] = useState<Mov["tipo"]>("gasto");
++  const [nombre, setNombre] = useState("");
++  const [monto, setMonto] = useState("");
++  const [fijoNombre, setFijoNombre] = useState("");
++  const [fijoDia, setFijoDia] = useState("1");
++
++  const update = (next: Balance) => { save(next); setData(next); };
++  // En un mes pasado, los movimientos quedan fechados dentro de ese mes.
++  const fecha = todayIso().startsWith(mes) ? todayIso() : `${mes}-01`;
++  const delMes = data.movs.filter((m) => m.fecha.startsWith(mes));
++  const total = (t: Mov["tipo"]) => delMes.filter((m) => m.tipo === t).reduce((a, m) => a + m.minor, 0);
++  const addMov = (m: Omit<Mov, "id" | "fecha">) => update({ ...data, movs: [{ ...m, id: newId("mov"), fecha }, ...data.movs] });
++  const delMov = (id: string) => update({ ...data, movs: data.movs.filter((m) => m.id !== id) });
++
++  const submitMov = (e: FormEvent) => {
++    e.preventDefault();
++    addMov({ tipo, nombre: nombre.trim() || (tipo === "ingreso" ? "Sueldo" : "Gasto"), minor: parseMonto(monto) });
++    setNombre(""); setMonto("");
++  };
++  const submitFijo = (e: FormEvent) => {
++    e.preventDefault();
++    const dia = Math.min(28, Math.max(1, Math.trunc(Number(fijoDia)) || 1));
++    update({ ...data, fijos: [...data.fijos, { id: newId("fijo"), nombre: fijoNombre.trim(), dia, desde: mes }] });
++    setFijoNombre("");
++  };
++
++  return (
++    <div className="bal">
++      <header className="bal__head">
++        <h1 className="fin__title">Mi balance</h1>
++        <input type="month" aria-label="Mes" value={mes} onChange={(e) => e.target.value && setMes(e.target.value)} />
++      </header>
++      <p className="bal__total">Disponible <strong>{money(saldo(data))}</strong>
++        <span>Este mes entró {money(total("ingreso"))} y salió {money(total("gasto"))}</span></p>
++
++      <div className="bal__cols">
++        <section>
++          <h2>Cargar movimiento</h2>
++          <form className="bal__form" onSubmit={submitMov}>
++            <select aria-label="Tipo" value={tipo} onChange={(e) => setTipo(e.target.value as Mov["tipo"])}>
++              <option value="gasto">Gasto</option>
++              <option value="ingreso">Ingreso</option>
++            </select>
++            <input aria-label="Nombre" placeholder={tipo === "ingreso" ? "Sueldo" : "¿En qué?"} value={nombre} onChange={(e) => setNombre(e.target.value)} />
++            <input inputMode="decimal" aria-label="Monto" placeholder="Monto" value={monto} onChange={(e) => setMonto(e.target.value)} />
++            <button type="submit" disabled={!parseMonto(monto)}>Guardar</button>
++          </form>
++          <ul>
++            {delMes.map((m) => (
++              <li className="bal__row" key={m.id}>
++                <span>{m.nombre}<small>{m.fecha.split("-").reverse().join("/")}</small></span>
++                <b>{m.tipo === "ingreso" ? "+" : "−"}{money(m.minor)}</b>
++                <button type="button" aria-label={`Borrar ${m.nombre}`} onClick={() => delMov(m.id)}>✕</button>
++              </li>
++            ))}
++            {delMes.length === 0 && <li>Cargá tu sueldo para empezar el mes.</li>}
++          </ul>
++        </section>
++
++        <section>
++          <h2>Gastos fijos</h2>
++          <form className="bal__form" onSubmit={submitFijo}>
++            <input aria-label="Nombre del gasto fijo" placeholder="Ej: Comida del perro" value={fijoNombre} onChange={(e) => setFijoNombre(e.target.value)} />
++            <input type="number" min="1" max="28" aria-label="Día del mes en que avisa" title="Día del aviso" value={fijoDia} onChange={(e) => setFijoDia(e.target.value)} />
++            <button type="submit" disabled={!fijoNombre.trim()}>Agregar</button>
++          </form>
++          <ul>
++            {data.fijos.filter((f) => f.desde <= mes).map((f) => {
++              const pago = delMes.find((m) => m.fijoId === f.id);
++              return (
++                <FijoRow
++                  key={`${f.id}-${mes}`}
++                  fijo={f}
++                  pago={pago}
++                  anterior={data.movs.find((m) => m.fijoId === f.id)}
++                  onPay={(minor) => addMov({ tipo: "gasto", nombre: f.nombre, minor, fijoId: f.id })}
++                  onUndo={() => pago && delMov(pago.id)}
++                  onDelete={() => window.confirm(`¿Borrar "${f.nombre}"? Los pagos ya cargados se conservan.`) &&
++                    update({ ...data, fijos: data.fijos.filter((x) => x.id !== f.id) })}
++                />
++              );
++            })}
++          </ul>
++        </section>
++      </div>
++    </div>
++  );
++}
+diff --git a/src/features/balance/balance.css b/src/features/balance/balance.css
+new file mode 100644
+index 0000000..836a94d
+--- /dev/null
++++ b/src/features/balance/balance.css
+@@ -0,0 +1,15 @@
++.bal { position: relative; z-index: 1; height: 100%; overflow-y: auto; padding: 1rem 1rem 8rem; box-sizing: border-box; color: var(--white); font-family: var(--body); }
++.bal__head { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; }
++.bal__total strong { display: block; font: italic 400 clamp(2.4rem, 8vw, 4.5rem) var(--display); text-shadow: 3px 3px 0 var(--blue); }
++.bal__total span { display: block; color: var(--ice); }
++.bal__cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 2rem; }
++.bal ul { list-style: none; padding: 0; }
++.bal input, .bal select { font: inherit; font-size: 1rem; padding: 0.5rem; min-width: 0; border: 2px solid var(--cyan); background: var(--white); color: var(--navy); }
++.bal input[type="number"] { width: 4.5rem; }
++.bal button { font: inherit; padding: 0.5rem 0.8rem; border: 0; background: var(--cyan); color: var(--navy); font-weight: 700; }
++.bal button:disabled { opacity: 0.45; }
++.bal__form, .bal__row form { display: flex; flex-wrap: wrap; gap: 0.4rem; }
++.bal__row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; padding: 0.6rem 0; border-bottom: 1px solid var(--slate); }
++.bal__row > span { flex: 1; min-width: 8rem; }
++.bal__row small { display: block; color: var(--ice); opacity: 0.7; }
++.bal__row input { width: 8rem; }
+diff --git a/src/features/balance/store.ts b/src/features/balance/store.ts
+new file mode 100644
+index 0000000..4ab6519
+--- /dev/null
++++ b/src/features/balance/store.ts
+@@ -0,0 +1,33 @@
++/** Balance personal. La clave empieza sin "fp:", así que entra en "Guardar datos". */
++export interface Mov { id: string; tipo: "ingreso" | "gasto"; nombre: string; minor: number; fecha: string; fijoId?: string }
++export interface Fijo { id: string; nombre: string; dia: number; desde: string } // desde = "AAAA-MM"
++export interface Balance { movs: Mov[]; fijos: Fijo[] }
++
++const KEY = "fedeplace_balance_v1";
++
++export function load(): Balance {
++  const raw = localStorage.getItem(KEY);
++  if (!raw) return { movs: [], fijos: [] };
++  return JSON.parse(raw) as Balance;
++}
++export const save = (b: Balance) => localStorage.setItem(KEY, JSON.stringify(b));
++
++/** Acepta "15000", "15.000", "15.000,50" y "15000.50". Devuelve centavos (0 = inválido). */
++export function parseMonto(raw: string): number {
++  let s = raw.replace(/[$\s]/g, "");
++  if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
++  else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");
++  const n = Number(s);
++  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) : 0;
++}
++
++export const saldo = (b: Balance) =>
++  b.movs.reduce((t, m) => t + (m.tipo === "ingreso" ? m.minor : -m.minor), 0);
++
++/** Gastos fijos del mes actual que todavía no se descontaron. */
++export function fijosPendientes(b: Balance, hoy: string): Fijo[] {
++  const mes = hoy.slice(0, 7);
++  return b.fijos.filter(
++    (f) => f.desde <= mes && !b.movs.some((m) => m.fijoId === f.id && m.fecha.startsWith(mes)),
++  );
++}
+diff --git a/src/features/home/HomeFeature.tsx b/src/features/home/HomeFeature.tsx
+index ac5975f..2ea1e01 100644
+--- a/src/features/home/HomeFeature.tsx
++++ b/src/features/home/HomeFeature.tsx
+@@ -12,12 +12,15 @@ import { cardRepository } from "../../data/repositories/cardRepository";
+ import { pendingRepository } from "../../data/repositories/pendingRepository";
+ import { bodyWeightRepository } from "../../data/repositories/bodyWeightRepository";
+ import { useNetWorth } from "../finance/useNetWorth";
++import { fijosPendientes, load as loadBalance, saldo } from "../balance/store";
++import { todayIso } from "../../domain/finance/money";
++import { ES_CANDE } from "../../app/variant";
+ import "./home.css";
+ 
+ const TAG: Record<NotificationKind, string> = { today: "HOY", tomorrow: "MAÑANA", doing: "EN PROCESO" };
+ const BOARD: Record<BoardId, string> = { kanban: "Kanban", backlog: "Backlog" };
+ const GO: Record<NotificationKind, string> = { today: "calendario", tomorrow: "calendario", doing: "kanban" };
+-const MARQUEE = "FEDEPLACE  ✦  ".repeat(12);
++const MARQUEE = `${ES_CANDE ? "MIPLACE" : "FEDEPLACE"}  ✦  `.repeat(12);
+ 
+ /** Cuenta de 0 al valor, con frenado suave; sin animación si el sistema la desactiva. */
+ function useCountUp(target: number, ms = 1200): number {
+@@ -57,6 +60,20 @@ function Moon({ p }: { p: number }) {
+   );
+ }
+ 
++function Patrimonio() {
++  const worth = useNetWorth();
++  const shown = useCountUp(worth.ready ? worth.arsMinor : 0);
++  return (
++    <section className="home__worth home__in" style={{ "--d": "0.25s" } as CSSProperties}>
++      <span className="home__worth-label">Patrimonio total</span>
++      <strong className="home__worth-value">
++        {worth.ready ? formatMoney(Math.round(shown), "ARS") : "…"}
++      </strong>
++      <span className="home__worth-usd">{worth.ready ? formatMoney(worth.usdMinor, "USD") : ""}</span>
++    </section>
++  );
++}
++
+ export default function HomeFeature({
+   onJump,
+   exiting = false,
+@@ -73,8 +90,10 @@ export default function HomeFeature({
+   const [weights, setWeights] = useState(() => bodyWeightRepository.load());
+   const [kgText, setKgText] = useState("");
+   const [kgError, setKgError] = useState("");
+-  const worth = useNetWorth();
+-  const shown = useCountUp(worth.ready ? worth.arsMinor : 0);
++  const [balance] = useState(() => (ES_CANDE ? loadBalance() : null));
++  const fijos = balance
++    ? fijosPendientes(balance, todayIso()).filter((f) => f.dia <= now.getDate())
++    : [];
+   const rowRefs = useRef<(HTMLButtonElement | null)[]>([]);
+ 
+   useEffect(() => {
+@@ -155,14 +174,16 @@ export default function HomeFeature({
+           </div>
+         </section>
+ 
+-        <section className="home__worth home__in" style={{ "--d": "0.25s" } as CSSProperties}>
+-          <span className="home__worth-label">Patrimonio total</span>
+-          <strong className="home__worth-value">
+-            {worth.ready ? formatMoney(Math.round(shown), "ARS") : "…"}
+-          </strong>
+-          <span className="home__worth-usd">{worth.ready ? formatMoney(worth.usdMinor, "USD") : ""}</span>
+-        </section>
++        {balance ? (
++          <section className="home__worth home__in" style={{ "--d": "0.25s" } as CSSProperties}>
++            <span className="home__worth-label">Disponible</span>
++            <strong className="home__worth-value">{formatMoney(saldo(balance), "ARS")}</strong>
++          </section>
++        ) : (
++          <Patrimonio />
++        )}
+ 
++        {!ES_CANDE && (
+         <section className="home__weight home__in" style={{ "--d": "0.4s" } as CSSProperties}>
+           <span className="home__weight-label">Peso actual</span>
+           <strong className="home__weight-value" key={weightNow?.kg}>
+@@ -195,15 +216,25 @@ export default function HomeFeature({
+             </span>
+           )}
+         </section>
++        )}
+       </div>
+ 
+       <div className="home__col">
+         <h2 className="home__banner home__in" style={{ "--d": "0.2s" } as CSSProperties}>
+           <span>
+-            Notificaciones <b>{notifications.length}</b>
++            Notificaciones <b>{notifications.length + fijos.length}</b>
+           </span>
+         </h2>
+         <ul className="home__list">
++          {fijos.map((f) => (
++            <li key={f.id}>
++              <button className="home__row" style={{ "--c": "var(--gold)" } as CSSProperties} onClick={() => onJump("finanzas")}>
++                <span className="home__tag home__tag--today">PAGAR</span>
++                <span className="home__row-title">{f.nombre}</span>
++                <small>Gasto fijo</small>
++              </button>
++            </li>
++          ))}
+           {notifications.map((n, i) => (
+             <li key={n.id}>
+               <button
+@@ -223,7 +254,7 @@ export default function HomeFeature({
+               </button>
+             </li>
+           ))}
+-          {notifications.length === 0 && (
++          {notifications.length + fijos.length === 0 && (
+             <li className="home__empty">Sin novedades. Nada en proceso ni agendado para hoy o mañana.</li>
+           )}
+         </ul>
+diff --git a/vite.config.ts b/vite.config.ts
+index 55536c3..11fda63 100644
+--- a/vite.config.ts
++++ b/vite.config.ts
+@@ -5,8 +5,22 @@ import process from "node:process";
+ const host = process.env.TAURI_DEV_HOST;
+ 
+ // https://vite.dev/config/
+-export default defineConfig(() => ({
+-  plugins: [react()],
++export default defineConfig(({ mode }) => ({
++  plugins: [
++    react(),
++    mode === "cande" && {
++      name: "nombre-cande",
++      transformIndexHtml: (html: string) => html.replace(/FedePlace/g, "MiPlace"),
++      async writeBundle() {
++        const fs = "node:fs/promises";
++        const { readFile, writeFile } = await import(/* @vite-ignore */ fs);
++        const file = "dist-cande/manifest.webmanifest";
++        const text: string = await readFile(file, "utf8");
++        await writeFile(file, text.replace(/FedePlace/g, "MiPlace").replace("mapa e ítems", "pendientes"));
++      },
++    },
++  ],
++  build: { outDir: mode === "cande" ? "dist-cande" : "dist" },
+ 
+   // Raíz por defecto. Para publicar en una subcarpeta (p. ej. GitHub Pages): VITE_BASE=/FedePlace/ npm run build
+   base: process.env.VITE_BASE || "/",
+@@ -17,7 +31,7 @@ export default defineConfig(() => ({
+   clearScreen: false,
+   // 2. tauri expects a fixed port, fail if that port is not available
+   server: {
+-    port: 1420,
++    port: mode === "cande" ? 1430 : 1420, // puertos distintos = datos locales separados
+     strictPort: true,
+     host: host || false,
+     hmr: host
