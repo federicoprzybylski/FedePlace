@@ -12,6 +12,8 @@ import { PendingFeature } from "../features/pending";
 import { WardrobeFeature } from "../features/wardrobe";
 import { GymFeature } from "../features/gym";
 import { SyncChip } from "../features/sync";
+import BalanceFeature from "../features/balance/BalanceFeature";
+import { ES_CANDE } from "./variant";
 import "./App.css";
 import "./theme.css";
 import "./mobile.css";
@@ -48,7 +50,8 @@ function Panel({
           {tab.label}
         </span>
         {tab.id === "inicio" && <HomeFeature onJump={onJump} exiting={hidden} />}
-        {tab.id === "finanzas" && (
+        {tab.id === "finanzas" && ES_CANDE && <BalanceFeature />}
+        {tab.id === "finanzas" && !ES_CANDE && (
           <FinanceFeature
             onJumpToCalendar={() => onJump("calendario")}
             onJumpToKanban={() => onJump("kanban")}
@@ -91,7 +94,7 @@ export default function App() {
 
   const go = useCallback((next: number, direction?: 1 | -1) => {
     const from = activeRef.current;
-    if (next === from) return;
+    if (next === from || next >= TABS.length) return;
     activeRef.current = next;
     setDir(direction ?? (next > from ? 1 : -1));
     setLeaving(from);

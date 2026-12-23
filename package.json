@@ -7,6 +7,8 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
+    "dev:cande": "vite --mode cande",
+    "build:cande": "tsc && vite build --mode cande",
     "tauri": "tauri"
   },
   "dependencies": {

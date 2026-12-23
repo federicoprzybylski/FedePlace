@@ -1,3 +1,5 @@
+import { ES_CANDE } from "./variant";
+
 export interface TabDef {
   id: string;
   label: string;
@@ -6,7 +8,7 @@ export interface TabDef {
 }
 
 // Orden = orden de la barra inferior. Agregar una pestaña es agregar una línea acá.
-export const TABS: readonly TabDef[] = [
+const TODAS: readonly TabDef[] = [
   { id: "finanzas", label: "Finanzas", hint: "Acá van tus ingresos y gastos." },
   { id: "ideas", label: "Ideas", hint: "Acá guardás lo que se te ocurre." },
   { id: "kanban", label: "Kanban", hint: "Acá van tus tareas: por hacer, en proceso y hechas." },
@@ -18,3 +20,6 @@ export const TABS: readonly TabDef[] = [
   { id: "ropa", label: "Ropa", hint: "Acá organizás tu guardarropa." },
   { id: "gimnasio", label: "Gimnasio", hint: "Acá registrás tus sesiones de entrenamiento." },
 ];
+
+const OCULTAS = ["mapa", "items", "ropa", "gimnasio"];
+export const TABS = ES_CANDE ? TODAS.filter((t) => !OCULTAS.includes(t.id)) : TODAS;

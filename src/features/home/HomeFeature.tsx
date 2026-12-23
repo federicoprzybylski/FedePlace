@@ -12,12 +12,15 @@ import { cardRepository } from "../../data/repositories/cardRepository";
 import { pendingRepository } from "../../data/repositories/pendingRepository";
 import { bodyWeightRepository } from "../../data/repositories/bodyWeightRepository";
 import { useNetWorth } from "../finance/useNetWorth";
+import { fijosPendientes, load as loadBalance, saldo } from "../balance/store";
+import { todayIso } from "../../domain/finance/money";
+import { ES_CANDE } from "../../app/variant";
 import "./home.css";
 
 const TAG: Record<NotificationKind, string> = { today: "HOY", tomorrow: "MAÑANA", doing: "EN PROCESO" };
 const BOARD: Record<BoardId, string> = { kanban: "Kanban", backlog: "Backlog" };
 const GO: Record<NotificationKind, string> = { today: "calendario", tomorrow: "calendario", doing: "kanban" };
-const MARQUEE = "FEDEPLACE  ✦  ".repeat(12);
+const MARQUEE = `${ES_CANDE ? "MIPLACE" : "FEDEPLACE"}  ✦  `.repeat(12);
 
 /** Cuenta de 0 al valor, con frenado suave; sin animación si el sistema la desactiva. */
 function useCountUp(target: number, ms = 1200): number {
@@ -57,6 +60,20 @@ function Moon({ p }: { p: number }) {
   );
 }
 
+function Patrimonio() {
+  const worth = useNetWorth();
+  const shown = useCountUp(worth.ready ? worth.arsMinor : 0);
+  return (
+    <section className="home__worth home__in" style={{ "--d": "0.25s" } as CSSProperties}>
+      <span className="home__worth-label">Patrimonio total</span>
+      <strong className="home__worth-value">
+        {worth.ready ? formatMoney(Math.round(shown), "ARS") : "…"}
+      </strong>
+      <span className="home__worth-usd">{worth.ready ? formatMoney(worth.usdMinor, "USD") : ""}</span>
+    </section>
+  );
+}
+
 export default function HomeFeature({
   onJump,
   exiting = false,
@@ -73,8 +90,10 @@ export default function HomeFeature({
   const [weights, setWeights] = useState(() => bodyWeightRepository.load());
   const [kgText, setKgText] = useState("");
   const [kgError, setKgError] = useState("");
-  const worth = useNetWorth();
-  const shown = useCountUp(worth.ready ? worth.arsMinor : 0);
+  const [balance] = useState(() => (ES_CANDE ? loadBalance() : null));
+  const fijos = balance
+    ? fijosPendientes(balance, todayIso()).filter((f) => f.dia <= now.getDate())
+    : [];
   const rowRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   useEffect(() => {
@@ -155,14 +174,16 @@ export default function HomeFeature({
           </div>
         </section>
 
-        <section className="home__worth home__in" style={{ "--d": "0.25s" } as CSSProperties}>
-          <span className="home__worth-label">Patrimonio total</span>
-          <strong className="home__worth-value">
-            {worth.ready ? formatMoney(Math.round(shown), "ARS") : "…"}
-          </strong>
-          <span className="home__worth-usd">{worth.ready ? formatMoney(worth.usdMinor, "USD") : ""}</span>
-        </section>
+        {balance ? (
+          <section className="home__worth home__in" style={{ "--d": "0.25s" } as CSSProperties}>
+            <span className="home__worth-label">Disponible</span>
+            <strong className="home__worth-value">{formatMoney(saldo(balance), "ARS")}</strong>
+          </section>
+        ) : (
+          <Patrimonio />
+        )}
 
+        {!ES_CANDE && (
         <section className="home__weight home__in" style={{ "--d": "0.4s" } as CSSProperties}>
           <span className="home__weight-label">Peso actual</span>
           <strong className="home__weight-value" key={weightNow?.kg}>
@@ -195,15 +216,25 @@ export default function HomeFeature({
             </span>
           )}
         </section>
+        )}
       </div>
 
       <div className="home__col">
         <h2 className="home__banner home__in" style={{ "--d": "0.2s" } as CSSProperties}>
           <span>
-            Notificaciones <b>{notifications.length}</b>
+            Notificaciones <b>{notifications.length + fijos.length}</b>
           </span>
         </h2>
         <ul className="home__list">
+          {fijos.map((f) => (
+            <li key={f.id}>
+              <button className="home__row" style={{ "--c": "var(--gold)" } as CSSProperties} onClick={() => onJump("finanzas")}>
+                <span className="home__tag home__tag--today">PAGAR</span>
+                <span className="home__row-title">{f.nombre}</span>
+                <small>Gasto fijo</small>
+              </button>
+            </li>
+          ))}
           {notifications.map((n, i) => (
             <li key={n.id}>
               <button
@@ -223,7 +254,7 @@ export default function HomeFeature({
               </button>
             </li>
           ))}
-          {notifications.length === 0 && (
+          {notifications.length + fijos.length === 0 && (
             <li className="home__empty">Sin novedades. Nada en proceso ni agendado para hoy o mañana.</li>
           )}
         </ul>
